@@ -413,14 +413,14 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'courses.view': "Consulter les inscriptions aux cours de Mandarin et d'Anglais.",
   'courses.manage': "Inscrire, modifier et marquer comme payées les inscriptions aux cours.",
 
-  'performance.view': "Consulter les indicateurs et performances de toute l'équipe.",
+  'performance.view': "Consulter les indicateurs de toute l'équipe (lit aussi employés, rapports d'activité et notes d'évaluation).",
 
-  'hr.view': "Accéder au module RH (liste des employés, congés, rapports).",
-  'hr.employees': "Créer, modifier et archiver les fiches employés ; régénérer leur PIN.",
-  'hr.leaves': "Approuver ou refuser les demandes de congé.",
-  'hr.payroll': "Générer, modifier et envoyer les bulletins de paie.",
-  'hr.evaluations': "Saisir et consulter les évaluations des employés.",
-  'hr.config': "Modifier les paramètres RH (barèmes, règles de paie).",
+  'hr.view': "Ouvrir le module RH : fiches employés, congés et rapports d'activité, en lecture.",
+  'hr.employees': "Créer, modifier et archiver les fiches employés, saisir ou supprimer leurs rapports d'activité, régénérer leur PIN.",
+  'hr.leaves': "Saisir, approuver, refuser et supprimer les demandes de congé.",
+  'hr.payroll': "Voir, générer, modifier et envoyer les bulletins de paie ; gérer les retenues et le bilan annuel.",
+  'hr.evaluations': "Consulter, saisir et supprimer les évaluations des employés.",
+  'hr.config': "Modifier les paramètres de paie : règles de retenue, échéanciers, configuration par employé.",
 
   'fee_config.view': "Consulter les tranches, pénalités et délais de paiement.",
   'fee_config.edit': "Modifier les tranches, pénalités et délais de paiement.",

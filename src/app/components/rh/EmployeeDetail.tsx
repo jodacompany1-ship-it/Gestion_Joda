@@ -141,6 +141,7 @@ export default function EmployeeDetail({
         return !perm || hasPermission(perm);
     };
     const canSeePayroll = hasPermission("hr.payroll");
+    const canSeeEvaluations = hasPermission("hr.evaluations");
     const [selectedTab, setTab] = useState<DetailTab>("overview");
     const tab: DetailTab = canSeeTab(selectedTab) ? selectedTab : "overview";
     const [periodFrom, setPeriodFrom] = useState("");
@@ -159,7 +160,7 @@ export default function EmployeeDetail({
     const payslipsQ = usePayslips({ enabled: canSeePayroll });
     const rulesQ = useDeductionRules();
     const occQ = useDeductionOccurrences({ enabled: canSeePayroll });
-    const evalQ = useEmployeeEvaluations();
+    const evalQ = useEmployeeEvaluations({ enabled: canSeeEvaluations });
     const deletePayslip = useDeletePayslip();
     const [confirmDelPayslip, setConfirmDelPayslip] = useState<Payslip | null>(null);
 
@@ -186,7 +187,12 @@ export default function EmployeeDetail({
         () => (canSeePayroll ? (occQ.data ?? []).filter((o) => o.employee_id === employee?.id) : []),
         [canSeePayroll, occQ.data, employee]
     );
-    const evaluations = useMemo(() => (evalQ.data ?? []).filter((ev) => ev.employee_id === employee?.id), [evalQ.data, employee]);
+    // Même principe que la paie : sans hr.evaluations, aucune note n'entre dans
+    // la page (aperçu, historique, dossier imprimé), même si le cache en contient.
+    const evaluations = useMemo(
+        () => (canSeeEvaluations ? (evalQ.data ?? []).filter((ev) => ev.employee_id === employee?.id) : []),
+        [canSeeEvaluations, evalQ.data, employee]
+    );
     const rules = rulesQ.data ?? [];
 
     const lastEvaluation = evaluations[0] ?? null;
@@ -312,9 +318,11 @@ export default function EmployeeDetail({
                   ]
                 : []),
             { label: t("detail.stats.reportCount"), value: String(reports.length) },
-            { label: t("detail.stats.lastRating"), value: lastEvaluation ? `${fmtNote(lastEvaluation.note_globale)} / 5` : "—" },
+            ...(canSeeEvaluations
+                ? [{ label: t("detail.stats.lastRating"), value: lastEvaluation ? `${fmtNote(lastEvaluation.note_globale)} / 5` : "—" }]
+                : []),
         ],
-        [t, totalHours, approvedLeaves, pendingLeaves, totalPaid, employee, totalDeductions, payslips.length, reports.length, lastEvaluation, canSeePayroll]
+        [t, totalHours, approvedLeaves, pendingLeaves, totalPaid, employee, totalDeductions, payslips.length, reports.length, lastEvaluation, canSeePayroll, canSeeEvaluations]
     );
 
     const handlePrint = (action: PrintAction = "print") => {
@@ -635,7 +643,9 @@ export default function EmployeeDetail({
                                 </>
                             )}
                             <StatBox label={t("detail.stats.reportCount")} value={String(reports.length)} />
-                            <StatBox label={t("detail.stats.lastRating")} value={lastEvaluation ? `${fmtNote(lastEvaluation.note_globale)} / 5` : "—"} />
+                            {canSeeEvaluations && (
+                                <StatBox label={t("detail.stats.lastRating")} value={lastEvaluation ? `${fmtNote(lastEvaluation.note_globale)} / 5` : "—"} />
+                            )}
                         </div>
 
                         {/* Profil détaillé */}

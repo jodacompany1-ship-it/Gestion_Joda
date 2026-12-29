@@ -621,9 +621,11 @@ export function useUpsertEmployeePayConfig() {
 }
 
 // ─── Employee evaluations ──────────────────────────────────────────────────
-export function useEmployeeEvaluations() {
+// `enabled: false` quand l'utilisateur n'a pas `hr.evaluations`.
+export function useEmployeeEvaluations(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: EVALUATIONS_KEY,
+    enabled: options.enabled ?? true,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('hr_employee_evaluations')
