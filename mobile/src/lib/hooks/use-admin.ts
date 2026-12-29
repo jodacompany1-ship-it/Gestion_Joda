@@ -954,9 +954,11 @@ export function useGeneratePayslips() {
   });
 }
 
-export function useAdminPayslips() {
+/** `enabled: false` sans `hr.payroll` : les bulletins ne sont pas chargés. */
+export function useAdminPayslips(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['admin', 'payslips'],
+    enabled: options.enabled ?? true,
     queryFn: async () => {
       const [pay, employees] = await Promise.all([
         supabase.from('payslips').select('*').order('annee', { ascending: false }).order('mois', { ascending: false }).limit(60),

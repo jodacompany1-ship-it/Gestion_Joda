@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, type Href } from 'expo-router';
-import { Banknote, Bell, ChevronRight, ClipboardList, Globe, Lock, LogOut, Moon, Shield, WalletCards } from 'lucide-react-native';
+import { Banknote, Bell, ChevronRight, ClipboardList, Globe, Lock, LogOut, Moon, Shield, UserCog, WalletCards } from 'lucide-react-native';
 
 import { useAuth } from '@/lib/auth-context';
+import { usePermissions } from '@/lib/permissions';
 import { useStaffBadges, useStaffDossiers } from '@/lib/hooks/use-staff';
 import { isEnRetard, useMesBons } from '@/lib/hooks/use-bons-caisse';
 import {
@@ -43,6 +44,9 @@ export default function StaffProfil() {
   const iconTint = useIconTint();
   const { mode, setPref } = useThemePref();
   const { user, logout } = useAuth();
+  // Module RH : absent de l'app Agent par défaut, affiché si un admin accorde
+  // `hr.view` à ce compte (ou à son rôle) dans la gestion des permissions.
+  const { can } = usePermissions();
   const { data: badges } = useStaffBadges(user?.id);
   const { data: dossiers } = useStaffDossiers();
   const { data: bons } = useMesBons(user?.id);
@@ -111,6 +115,23 @@ export default function StaffProfil() {
               last
             />
           </ListCard>
+
+          {can('hr.view') ? (
+            <>
+              <SectionLabel title="Ressources humaines" />
+              <ListCard>
+                <Row
+                  tone="blue"
+                  icon={<UserCog size={17} color={iconTint.blue} />}
+                  label="RH"
+                  sub="Employés, congés, paie, rapports"
+                  right={<ChevronRight size={17} color={colors.ink35} />}
+                  onPress={() => router.navigate('/rh' as Href)}
+                  last
+                />
+              </ListCard>
+            </>
+          ) : null}
 
           {/* Caisse */}
           <SectionLabel title="Caisse" />

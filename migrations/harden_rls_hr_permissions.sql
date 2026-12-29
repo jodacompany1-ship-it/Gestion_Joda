@@ -70,7 +70,9 @@ BEGIN
   FROM public.users
   WHERE id = v_uid;
 
-  IF v_role IS NULL OR NOT v_active THEN
+  -- Un compte étudiant n'a jamais accès aux données RH, même si une
+  -- permission lui a été accordée par erreur dans l'écran des permissions.
+  IF v_role IS NULL OR NOT v_active OR v_role = 'student' THEN
     RETURN false;
   END IF;
 
