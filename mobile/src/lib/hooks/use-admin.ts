@@ -846,7 +846,8 @@ export type EmployeeInput = {
   departement?: string;
   telephone?: string;
   email?: string;
-  salaireBase: number;
+  /** Absent quand l'utilisateur n'a pas `hr.payroll` : le salaire n'est pas modifié. */
+  salaireBase?: number;
   statut: string;
 };
 
@@ -863,7 +864,9 @@ export function useUpsertEmployee() {
         departement: input.departement?.trim() || null,
         telephone: input.telephone?.trim() || null,
         email: input.email?.trim() || null,
-        salaire_base: input.salaireBase,
+        // Sans salaire fourni : une modification conserve l'existant, une
+        // création prend le défaut de la base (0).
+        ...(input.salaireBase !== undefined ? { salaire_base: input.salaireBase } : {}),
         statut: input.statut,
       };
       if (input.id) {

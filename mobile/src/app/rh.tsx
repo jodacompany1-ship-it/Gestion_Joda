@@ -208,7 +208,8 @@ function RHContent() {
         departement: empForm.departement,
         telephone: empForm.telephone,
         email: empForm.email,
-        salaireBase: parseInt(empForm.salaireBase || '0', 10) || 0,
+        // Salaire envoyé seulement avec hr.payroll (sinon conservé tel quel).
+        salaireBase: canPayroll ? parseInt(empForm.salaireBase || '0', 10) || 0 : undefined,
         statut: empForm.statut,
       });
       setEmpModal(false);
@@ -290,7 +291,7 @@ function RHContent() {
                         ) : (
                           <Chip variant={EMP_STATUS[e.statut] ?? 'ghost'} label={e.statut ?? '—'} />
                         )}
-                        {e.salaire_base ?? e.salaire ? <Text style={T.t3}>{fmtFCFA(Number(e.salaire_base ?? e.salaire))} F</Text> : null}
+                        {canPayroll && (e.salaire_base ?? e.salaire) ? <Text style={T.t3}>{fmtFCFA(Number(e.salaire_base ?? e.salaire))} F</Text> : null}
                       </View>
                     </GlassCard>
                   </Pressable>
@@ -437,7 +438,9 @@ function RHContent() {
               </View>
               <RHField label="Téléphone" value={empForm.telephone} onChange={(v) => setEmpForm((f) => ({ ...f, telephone: v }))} colors={colors} T={T} keyboardType="phone-pad" />
               <RHField label="Email" value={empForm.email} onChange={(v) => setEmpForm((f) => ({ ...f, email: v }))} colors={colors} T={T} />
-              <RHField label="Salaire de base (FCFA)" value={empForm.salaireBase} onChange={(v) => setEmpForm((f) => ({ ...f, salaireBase: v.replace(/[^0-9]/g, '') }))} colors={colors} T={T} keyboardType="number-pad" />
+              {canPayroll ? (
+                <RHField label="Salaire de base (FCFA)" value={empForm.salaireBase} onChange={(v) => setEmpForm((f) => ({ ...f, salaireBase: v.replace(/[^0-9]/g, '') }))} colors={colors} T={T} keyboardType="number-pad" />
+              ) : null}
 
               <Text style={[T.t3, { marginBottom: 8, marginTop: 4 }]}>Statut</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>

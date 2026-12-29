@@ -290,8 +290,8 @@ export default function EmployeeDetail({
     }, [monthly, payslips, bilanYear, annualEvaluations]);
 
     const sections = useMemo<DossierSection[]>(
-        () => (employee ? buildProfileSections(employee, supervisorName, t as TFn) : []),
-        [employee, supervisorName, t]
+        () => (employee ? buildProfileSections(employee, supervisorName, t as TFn, canSeePayroll) : []),
+        [employee, supervisorName, t, canSeePayroll]
     );
 
     const history = useMemo<DossierHistoryRow[]>(
@@ -310,7 +310,9 @@ export default function EmployeeDetail({
             ...(canSeePayroll
                 ? [{ label: t("detail.stats.totalPaid"), value: fmtMoney(totalPaid) }]
                 : []),
-            { label: t("detail.stats.salary"), value: fmtMoney(employee?.salaire_base ?? 0) },
+            ...(canSeePayroll
+                ? [{ label: t("detail.stats.salary"), value: fmtMoney(employee?.salaire_base ?? 0) }]
+                : []),
             ...(canSeePayroll
                 ? [
                       { label: t("detail.stats.totalDeductions"), value: fmtMoney(totalDeductions) },
@@ -635,7 +637,7 @@ export default function EmployeeDetail({
                             <StatBox label={t("detail.stats.approvedDays")} value={String(approvedLeaves)} />
                             <StatBox label={t("detail.stats.pendingLeaves")} value={String(pendingLeaves)} />
                             {canSeePayroll && <StatBox label={t("detail.stats.totalPaid")} value={fmtMoney(totalPaid)} />}
-                            <StatBox label={t("detail.stats.salary")} value={fmtMoney(employee.salaire_base)} />
+                            {canSeePayroll && <StatBox label={t("detail.stats.salary")} value={fmtMoney(employee.salaire_base)} />}
                             {canSeePayroll && (
                                 <>
                                     <StatBox label={t("detail.stats.totalDeductions")} value={fmtMoney(totalDeductions)} highlight={totalDeductions > 0} />
@@ -1638,7 +1640,8 @@ function EvaluationsSection({
 function buildProfileSections(
     e: Employee,
     supervisorName: string | null,
-    t: TFn
+    t: TFn,
+    showSalary: boolean
 ): DossierSection[] {
     const dash = "—";
     const v = (val: string | number | null | undefined): string =>
@@ -1654,7 +1657,7 @@ function buildProfileSections(
                 { label: t("employees.col.position"), value: v(e.poste) },
                 { label: t("employees.col.department"), value: v(e.departement) },
                 { label: t("employees.col.status"), value: opt("employees.status", e.statut) },
-                { label: t("employees.col.salary"), value: fmtMoney(e.salaire_base) },
+                ...(showSalary ? [{ label: t("employees.col.salary"), value: fmtMoney(e.salaire_base) }] : []),
             ],
         },
         {
