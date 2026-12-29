@@ -5,20 +5,29 @@ import { Permission, DEFAULT_ROLE_PERMISSIONS, PERMISSION_LABELS } from "../type
  * Couche « permissions par défaut éditables par rôle » (table role_permissions).
  *
  * Résolution effective (hors surcharge user_permissions, gérée ailleurs) :
- *   - si le rôle est « configuré » en base (au moins une ligne) → set issu de la DB
+ *   - si la permission a une ligne en base pour ce rôle → valeur de la ligne
  *   - sinon → repli sur DEFAULT_ROLE_PERMISSIONS (code)
  *   - super_admin garde TOUJOURS tout (verrou anti-lockout).
  *
+ * Le repli se fait PERMISSION PAR PERMISSION, et non plus rôle par rôle : un
+ * rôle « matérialisé » en base n'a des lignes que pour les permissions qui
+ * existaient à ce moment-là. Avec l'ancienne règle (« rôle configuré → seule la
+ * base fait foi »), chaque permission ajoutée ensuite au code était refusée à
+ * ce rôle, et l'ajout d'un module en coupait l'accès aux comptes concernés.
+ *
  * Si la table n'existe pas encore (migration non appliquée) ou en cas d'erreur /
  * hors-ligne, on retourne une map vide → tout retombe sur les défauts du code.
+ *
+ * Module sans dépendance navigateur : utilisé aussi côté serveur (routes d'API).
  */
 
 // Liste exhaustive des permissions (les clés de PERMISSION_LABELS couvrent tout le type).
 export const ALL_PERMISSIONS = Object.keys(PERMISSION_LABELS) as Permission[];
 
-// role -> ensemble des permissions ACCORDÉES. La présence d'une clé (même Set vide)
-// signifie que le rôle est « configuré » et fait donc autorité sur les défauts.
-export type RolePermissionMap = Record<string, Set<Permission>>;
+// role -> (permission -> accordée ?), uniquement pour les lignes présentes en base.
+// La présence d'une clé de rôle signifie que le rôle est « configuré » ; une
+// permission absente de sa Map suit le défaut du code.
+export type RolePermissionMap = Record<string, Map<Permission, boolean>>;
 
 interface RolePermissionRow {
   role: string;
@@ -34,8 +43,8 @@ export async function fetchRolePermissionMap(supabase: SupabaseClient): Promise<
     if (error || !data) return {};
     const map: RolePermissionMap = {};
     for (const row of data as RolePermissionRow[]) {
-      if (!map[row.role]) map[row.role] = new Set<Permission>();
-      if (row.granted) map[row.role].add(row.permission);
+      if (!map[row.role]) map[row.role] = new Map<Permission, boolean>();
+      map[row.role].set(row.permission, row.granted === true);
     }
     return map;
   } catch {
@@ -48,17 +57,34 @@ export function isRoleConfigured(role: string, map: RolePermissionMap): boolean 
   return Object.prototype.hasOwnProperty.call(map, role);
 }
 
-/** La permission est-elle accordée par défaut au rôle (DB si configuré, sinon code) ? */
+/** La permission est-elle accordée par défaut au rôle (ligne en base, sinon code) ? */
 export function roleHasPermission(role: string | null | undefined, permission: Permission, map: RolePermissionMap): boolean {
   if (!role) return false;
   if (role === "super_admin") return true; // verrou anti-lockout
-  if (isRoleConfigured(role, map)) return map[role].has(permission);
+  const stored = map[role]?.get(permission);
+  if (stored !== undefined) return stored;
   return DEFAULT_ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
 }
 
-/** Ensemble effectif des permissions du rôle (DB si configuré, sinon code). */
+/** Ensemble effectif des permissions du rôle (ligne en base, sinon code). */
 export function getEffectiveRolePermissions(role: string, map: RolePermissionMap): Permission[] {
   if (role === "super_admin") return [...ALL_PERMISSIONS];
-  if (isRoleConfigured(role, map)) return Array.from(map[role]);
-  return DEFAULT_ROLE_PERMISSIONS[role] ?? [];
+  return ALL_PERMISSIONS.filter((permission) => roleHasPermission(role, permission, map));
+}
+
+/**
+ * Permission effective d'un compte : surcharge individuelle (accord OU refus
+ * explicite) prioritaire, sinon défaut du rôle. Même règle que le hook
+ * usePermissions et que la fonction SQL compta_has_permission.
+ */
+export function resolvePermission(
+  role: string | null | undefined,
+  permission: Permission,
+  map: RolePermissionMap,
+  overrides: ReadonlyArray<{ permission: string; granted: boolean }>,
+): boolean {
+  if (role === "super_admin") return true;
+  const override = overrides.find((entry) => entry.permission === permission);
+  if (override) return override.granted === true;
+  return roleHasPermission(role, permission, map);
 }

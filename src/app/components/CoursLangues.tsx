@@ -10,6 +10,7 @@ import { useAuth } from "../context/AuthContext";
 import { useNotificationContext } from "../context/NotificationContext";
 import { logActivity } from "../utils/activityLogger";
 import ProtectedRoute from "./ProtectedRoute";
+import { usePermissions } from "../hooks/usePermissions";
 import { calculatePenalty } from "../utils/penaltyCalculator";
 import { usePaymentConfig } from "../context/PaymentConfigContext";
 import { isInternational } from "../types/payment-config";
@@ -66,6 +67,8 @@ function formatPrice(n: number): string {
 
 export default function CoursLangues() {
     const { user } = useAuth();
+    const { hasPermission } = usePermissions();
+    const canManage = hasPermission("courses.manage");
     const t = useTranslations("languageCourses");
     const locale = useLocale();
     const dateLocale = locale === "en" ? "en-US" : "fr-FR";
@@ -109,7 +112,7 @@ export default function CoursLangues() {
 
     const handleEnroll = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!formData.studentId) return;
+        if (!canManage || !formData.studentId) return;
         const selectedStudent = students.find(s => s.id === formData.studentId);
         if (isInternational(selectedStudent?.nationalite)) {
             showNotification(t("messages.internationalNotAllowed"), "error");
@@ -188,7 +191,7 @@ export default function CoursLangues() {
     };
 
     const handleMarkPaid = async (paymentId: string) => {
-        if (!user || (user.role !== "admin" && user.role !== "super_admin" && user.role !== "agent") || markingPaidId) return;
+        if (!user || !canManage || markingPaidId) return;
         setMarkingPaidId(paymentId);
         try {
             const { error } = await supabase.from("payments").update({
@@ -232,7 +235,7 @@ export default function CoursLangues() {
     };
 
     return (
-        <ProtectedRoute requiredRole="agent">
+        <ProtectedRoute requiredRole="user" requiredPermission="courses.view">
             <div className="space-y-6 p-4 sm:p-6">
                 <div className="joda-surface flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -244,9 +247,11 @@ export default function CoursLangues() {
                             {t("header.subtitle")}
                         </p>
                     </div>
-                    <Button onClick={() => setShowForm(!showForm)}>
-                        {showForm ? t("actions.cancel") : t("actions.enrollStudent")}
-                    </Button>
+                    {canManage && (
+                        <Button onClick={() => setShowForm(!showForm)}>
+                            {showForm ? t("actions.cancel") : t("actions.enrollStudent")}
+                        </Button>
+                    )}
                 </div>
 
                 {/* Stats */}
@@ -267,7 +272,7 @@ export default function CoursLangues() {
                 </div>
 
                 {/* Form */}
-                {showForm && (
+                {canManage && showForm && (
                     <Card className="joda-surface border-0 shadow-none">
                         <CardHeader>
                             <CardTitle className="text-base">{t("form.title")}</CardTitle>
@@ -393,7 +398,7 @@ export default function CoursLangues() {
                                                     </Badge>
                                                 </TableCell>
                                                 <TableCell>
-                                                    {payment.status !== "paye" && (
+                                                    {canManage && payment.status !== "paye" && (
                                                         <Button
                                                             size="sm"
                                                             variant="outline"

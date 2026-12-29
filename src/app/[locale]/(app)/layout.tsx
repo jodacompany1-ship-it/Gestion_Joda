@@ -123,6 +123,12 @@ const ITEM_PERMISSIONS: Partial<Record<RouteId, Permission>> = {
     users: "users.view",
     activity_logs: "logs.view",
     storage: "storage.view",
+    com: "communication.view",
+    newsletter: "newsletter.view",
+    cours_langues: "courses.view",
+    performance: "performance.view",
+    hr: "hr.view",
+    fee_config: "fee_config.view",
 };
 
 const iconCls = "w-4 h-4 flex-shrink-0";

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { requireAuth, AuthSession } from "@/app/lib/auth";
+import { requirePermission, AuthSession } from "@/app/lib/auth";
 import { sendSmsToPhones } from "@/app/lib/smsService";
 
 const supabaseAdmin = createClient(
@@ -20,13 +20,8 @@ function hasValidPhone(phone: string | null | undefined): boolean {
   return digits.length >= 8;
 }
 
-async function handleSendSms(req: NextRequest, session: AuthSession) {
+async function handleSendSms(req: NextRequest, _session: AuthSession) {
   try {
-    const role = session.user.role;
-    if (!["agent", "admin", "super_admin"].includes(role)) {
-      return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
-    }
-
     const parsed = sendSmsBodySchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Paramètres invalides" }, { status: 400 });
@@ -71,4 +66,4 @@ async function handleSendSms(req: NextRequest, session: AuthSession) {
   }
 }
 
-export const POST = requireAuth(handleSendSms);
+export const POST = requirePermission("communication.send", handleSendSms);

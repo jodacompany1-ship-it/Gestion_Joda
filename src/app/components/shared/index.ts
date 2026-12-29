@@ -14,3 +14,4 @@ export { default as LoadingState } from "../LoadingState";
 export { default as ErrorMessage } from "../ErrorMessage";
 export { default as Pagination } from "../Pagination";
 export { default as DropdownMenu } from "./DropdownMenu";
+export { default as ReadOnlyNotice } from "./ReadOnlyNotice";

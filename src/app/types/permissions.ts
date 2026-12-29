@@ -59,7 +59,34 @@ export type Permission =
   
   // Stockage
   | 'storage.view'
-  | 'storage.manage';
+  | 'storage.manage'
+
+  // Communication (messagerie étudiants + SMS)
+  | 'communication.view'
+  | 'communication.send'
+
+  // Newsletter
+  | 'newsletter.view'
+  | 'newsletter.send'
+
+  // Cours de langues
+  | 'courses.view'
+  | 'courses.manage'
+
+  // Performances de l'équipe
+  | 'performance.view'
+
+  // Ressources humaines
+  | 'hr.view'
+  | 'hr.employees'
+  | 'hr.leaves'
+  | 'hr.payroll'
+  | 'hr.evaluations'
+  | 'hr.config'
+
+  // Configuration des frais (tranches, pénalités, délais)
+  | 'fee_config.view'
+  | 'fee_config.edit';
 
 export interface UserPermissions {
   userId: string;
@@ -88,6 +115,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'payments.view',
     'payments.create',
     'payments.edit',
+    // Communication / cours : mêmes accès qu'avant (gardes de rôle « agent »)
+    'communication.view',
+    'communication.send',
+    'newsletter.view',
+    'newsletter.send',
+    'courses.view',
+    'courses.manage',
   ],
 
   supervisor: [
@@ -111,6 +145,21 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Permission[]> = {
     // Comptabilité : réservée à admin/super_admin (ou comptes explicitement autorisés)
     'reports.view',
     'reports.export',
+    // Communication : consultation seulement, l'envoi (SMS, messages) était refusé
+    // au superviseur par l'API ; un admin peut l'accorder.
+    'communication.view',
+    'newsletter.view',
+    'newsletter.send',
+    'courses.view',
+    'courses.manage',
+    // Performances + RH : accès historique du superviseur
+    'performance.view',
+    'hr.view',
+    'hr.employees',
+    'hr.leaves',
+    'hr.payroll',
+    'hr.evaluations',
+    'hr.config',
   ],
 
   admin: [
@@ -151,6 +200,22 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'logs.view',
     'storage.view',
     'storage.manage',
+    // Modules ajoutés : accès historique de l'admin
+    'communication.view',
+    'communication.send',
+    'newsletter.view',
+    'newsletter.send',
+    'courses.view',
+    'courses.manage',
+    'performance.view',
+    'hr.view',
+    'hr.employees',
+    'hr.leaves',
+    'hr.payroll',
+    'hr.evaluations',
+    'hr.config',
+    'fee_config.view',
+    'fee_config.edit',
   ],
   
   super_admin: [
@@ -194,6 +259,21 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'logs.view',
     'storage.view',
     'storage.manage',
+    'communication.view',
+    'communication.send',
+    'newsletter.view',
+    'newsletter.send',
+    'courses.view',
+    'courses.manage',
+    'performance.view',
+    'hr.view',
+    'hr.employees',
+    'hr.leaves',
+    'hr.payroll',
+    'hr.evaluations',
+    'hr.config',
+    'fee_config.view',
+    'fee_config.edit',
   ],
 };
 
@@ -248,6 +328,27 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   
   'storage.view': 'Voir le stockage',
   'storage.manage': 'Gérer le stockage',
+
+  'communication.view': 'Voir la messagerie étudiants',
+  'communication.send': 'Envoyer messages et SMS',
+
+  'newsletter.view': 'Voir la newsletter',
+  'newsletter.send': 'Envoyer des campagnes',
+
+  'courses.view': 'Voir les cours de langues',
+  'courses.manage': 'Gérer les cours de langues',
+
+  'performance.view': "Voir les performances de l'équipe",
+
+  'hr.view': 'Accéder aux ressources humaines',
+  'hr.employees': 'Gérer les employés',
+  'hr.leaves': 'Traiter les congés',
+  'hr.payroll': 'Gérer la paie',
+  'hr.evaluations': 'Évaluer les employés',
+  'hr.config': 'Configurer les RH',
+
+  'fee_config.view': 'Voir la configuration des frais',
+  'fee_config.edit': 'Modifier la configuration des frais',
 };
 
 // Descriptions : ce que chaque permission autorise concrètement, affiché en
@@ -302,6 +403,27 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
 
   'storage.view': "Voir le monitoring du stockage et de la base de données.",
   'storage.manage': "Gérer le stockage (nettoyage, opérations de maintenance).",
+
+  'communication.view': "Ouvrir la messagerie et consulter les conversations avec les étudiants.",
+  'communication.send': "Envoyer des messages et des SMS aux étudiants (consomme le crédit SMS).",
+
+  'newsletter.view': "Consulter les campagnes email et les relances automatiques.",
+  'newsletter.send': "Créer et envoyer des campagnes email aux étudiants.",
+
+  'courses.view': "Consulter les inscriptions aux cours de Mandarin et d'Anglais.",
+  'courses.manage': "Inscrire, modifier et marquer comme payées les inscriptions aux cours.",
+
+  'performance.view': "Consulter les indicateurs et performances de toute l'équipe.",
+
+  'hr.view': "Accéder au module RH (liste des employés, congés, rapports).",
+  'hr.employees': "Créer, modifier et archiver les fiches employés ; régénérer leur PIN.",
+  'hr.leaves': "Approuver ou refuser les demandes de congé.",
+  'hr.payroll': "Générer, modifier et envoyer les bulletins de paie.",
+  'hr.evaluations': "Saisir et consulter les évaluations des employés.",
+  'hr.config': "Modifier les paramètres RH (barèmes, règles de paie).",
+
+  'fee_config.view': "Consulter les tranches, pénalités et délais de paiement.",
+  'fee_config.edit': "Modifier les tranches, pénalités et délais de paiement.",
 };
 
 // Groupes de permissions
@@ -314,5 +436,9 @@ export const PERMISSION_GROUPS = {
   'Comptabilité': ['accounting.view', 'accounting.create', 'accounting.edit', 'accounting.delete', 'accounting.validate', 'accounting.export', 'accounting.disburse', 'accounting.close'],
   'Utilisateurs': ['users.view', 'users.create', 'users.edit', 'users.delete', 'users.manage_permissions'],
   'Rapports': ['reports.view', 'reports.export'],
+  'Communication': ['communication.view', 'communication.send', 'newsletter.view', 'newsletter.send'],
+  'Cours de langues': ['courses.view', 'courses.manage'],
+  'Ressources humaines': ['hr.view', 'hr.employees', 'hr.leaves', 'hr.payroll', 'hr.evaluations', 'hr.config', 'performance.view'],
+  'Configuration des frais': ['fee_config.view', 'fee_config.edit'],
   'Système': ['logs.view', 'storage.view', 'storage.manage'],
 } as const;

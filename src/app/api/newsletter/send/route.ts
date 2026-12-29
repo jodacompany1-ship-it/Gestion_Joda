@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { requireRole } from '@/app/lib/auth';
+import { requirePermission } from '@/app/lib/auth';
 import { sendNewsletterEmail, getLang } from '@/app/lib/emailService';
 import type { AuthSession } from '@/app/lib/auth';
 
@@ -85,9 +85,15 @@ async function getRecipients(filter: NewsletterFilter) {
     .filter((s: any) => s.email);
 }
 
-async function handler(req: NextRequest, _session: AuthSession) {
+async function handler(req: NextRequest, session: AuthSession) {
   const body = await req.json();
   const { subject, message, filter = 'all', dryRun = false } = body;
+
+  // L'aperçu des destinataires (dryRun) n'envoie rien : `newsletter.view`
+  // suffit (vérifié par le wrapper). L'envoi réel exige `newsletter.send`.
+  if (!dryRun && !(await session.can('newsletter.send'))) {
+    return NextResponse.json({ error: 'Accès refusé', permission: 'newsletter.send' }, { status: 403 });
+  }
 
   if (!dryRun && (!subject?.trim() || !message?.trim())) {
     return NextResponse.json({ error: 'Objet et message requis' }, { status: 400 });
@@ -122,4 +128,4 @@ async function handler(req: NextRequest, _session: AuthSession) {
   return NextResponse.json({ success: true, total: recipients.length, sent, errors });
 }
 
-export const POST = requireRole(['agent', 'supervisor', 'admin', 'super_admin'], handler);
+export const POST = requirePermission('newsletter.view', handler);

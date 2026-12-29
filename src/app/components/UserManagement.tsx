@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Permission, PERMISSION_LABELS, PERMISSION_GROUPS, PERMISSION_DESCRIPTIONS } from "../types/permissions";
-import { fetchRolePermissionMap, roleHasPermission, isRoleConfigured, ALL_PERMISSIONS, type RolePermissionMap } from "../lib/rolePermissions";
+import { fetchRolePermissionMap, roleHasPermission, resolvePermission, isRoleConfigured, ALL_PERMISSIONS, type RolePermissionMap } from "../lib/rolePermissions";
 import { Check, KeyRound, Loader2, Power, PowerOff, Shield, Trash2, X } from "lucide-react";
 import DropdownMenu from "./shared/DropdownMenu";
 import PhoneInput from "./shared/PhoneInput";
@@ -583,11 +583,13 @@ export default function UserManagement() {
         }
     };
 
-    const hasPermission = (userId: string, permission: Permission, role: string): boolean => {
-        const customPerm = userPermissions.find((entry) => entry.user_id === userId && entry.permission === permission);
-        if (customPerm) return customPerm.granted;
-        return roleHasPermission(role, permission, roleMap);
-    };
+    const hasPermission = (userId: string, permission: Permission, role: string): boolean =>
+        resolvePermission(
+            role,
+            permission,
+            roleMap,
+            userPermissions.filter((entry) => entry.user_id === userId),
+        );
 
     const isCustomPermission = (userId: string, permission: Permission): boolean => {
         return userPermissions.some((entry) => entry.user_id === userId && entry.permission === permission);

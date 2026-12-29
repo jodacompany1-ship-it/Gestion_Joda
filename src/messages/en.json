@@ -3033,5 +3033,9 @@
     "errorTooShort": "Password must be at least 8 characters.",
     "errorMissingToken": "Incomplete link. Open the link you received by email or SMS, or request a new one.",
     "errorDefault": "The update failed. Try again or request a new link."
+  },
+  "permissionGate": {
+    "readOnly": "Read-only access: you don't have the \"{permission}\" permission.",
+    "notAllowed": "Action not allowed for your account"
   }
 }

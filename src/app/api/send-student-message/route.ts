@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { requireAuth, AuthSession } from "@/app/lib/auth";
+import { requirePermission, AuthSession } from "@/app/lib/auth";
 import { sendStudentMessageEmail, getLang } from "@/app/lib/emailService";
 import { sendSmsToPhone } from "@/app/lib/smsService";
 
@@ -23,11 +23,6 @@ async function handleSendStudentMessage(req: NextRequest, session: AuthSession) 
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Paramètres invalides" }, { status: 400 });
     }
     const { studentIds, subject, content } = parsed.data;
-
-    const role = session.user.role;
-    if (!["agent", "admin", "super_admin"].includes(role)) {
-      return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
-    }
 
     const { data: students, error: studentsErr } = await supabaseAdmin
       .from("students")
@@ -111,5 +106,5 @@ async function handleSendStudentMessage(req: NextRequest, session: AuthSession) 
   }
 }
 
-export const POST = requireAuth(handleSendStudentMessage);
+export const POST = requirePermission("communication.send", handleSendStudentMessage);
 

@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { createClient } from "../lib/supabase/client";
 import { useAuth } from "../context/AuthContext";
 import ProtectedRoute from "./ProtectedRoute";
+import { usePermissions } from "../hooks/usePermissions";
+import ReadOnlyNotice from "./shared/ReadOnlyNotice";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +57,10 @@ export default function ComPage() {
   const t = useTranslations("comPage");
   const ts = useTranslations("smsPage");
   const { user } = useAuth();
+  // Consultation (communication.view) ≠ envoi (communication.send) : l'envoi
+  // consomme le crédit SMS et parle au nom de Joda, l'API le refuse aussi.
+  const { hasPermission, loading: permissionsLoading } = usePermissions();
+  const canSend = hasPermission("communication.send");
   const supabase = createClient();
   const { showNotification } = useNotificationContext();
 
@@ -150,7 +156,10 @@ export default function ComPage() {
     setCreditLoading(false);
   };
 
-  useEffect(() => { void loadCredit(); }, []);
+  useEffect(() => {
+    if (permissionsLoading || !canSend) return;
+    void loadCredit();
+  }, [permissionsLoading, canSend]);
 
   // Realtime — écoute les messages entrants adressés à cet agent
   useEffect(() => {
@@ -229,7 +238,7 @@ export default function ComPage() {
   };
 
   const sendConvReply = async () => {
-    if (!convInput.trim() || !activeStudent || convSending) return;
+    if (!canSend || !convInput.trim() || !activeStudent || convSending) return;
     setConvSending(true);
     try {
       const res = await fetch("/api/send-student-message", {
@@ -279,6 +288,7 @@ export default function ComPage() {
   const clearMsg = () => setMsgSelected(new Set());
 
   const handleSendMsg = async () => {
+    if (!canSend) return;
     if (!subject.trim() || !content.trim()) { showNotification(t("messages.missingFields"), "error"); return; }
     if (msgSelected.size === 0) { showNotification(t("messages.noRecipients"), "error"); return; }
     if (!user) { showNotification(t("messages.authRequired"), "error"); return; }
@@ -328,6 +338,7 @@ export default function ComPage() {
   const clearSms = () => setSmsSelected(new Set());
 
   const handleSendSms = async () => {
+    if (!canSend) return;
     if (!smsMessage.trim()) { showNotification(ts("messages.missingMessage"), "error"); return; }
     if (smsSelected.size === 0) { showNotification(ts("messages.noRecipients"), "error"); return; }
     setSmsSending(true);
@@ -348,8 +359,9 @@ export default function ComPage() {
   };
 
   return (
-    <ProtectedRoute requiredRole="agent">
+    <ProtectedRoute requiredRole="user" requiredPermission="communication.view">
       <div className="space-y-6">
+        {!permissionsLoading && !canSend && <ReadOnlyNotice permission="communication.send" />}
         {/* Header */}
         <div className="joda-surface flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -534,6 +546,7 @@ export default function ComPage() {
                   <div className="border-t border-slate-100 dark:border-slate-700 px-4 py-3 flex gap-2 items-end">
                     <textarea
                       value={convInput}
+                      disabled={!canSend}
                       onChange={(e) => setConvInput(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendConvReply(); } }}
                       placeholder={t("conversations.inputPlaceholder")}
@@ -542,7 +555,7 @@ export default function ComPage() {
                     />
                     <Button
                       onClick={() => void sendConvReply()}
-                      disabled={convSending || !convInput.trim()}
+                      disabled={!canSend || convSending || !convInput.trim()}
                       className="h-10 w-10 shrink-0 rounded-xl bg-rose-600 hover:bg-rose-700 p-0"
                     >
                       <Send className="h-4 w-4" />
@@ -636,7 +649,7 @@ export default function ComPage() {
                     className="min-h-[220px] w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-rose-200"
                   />
                 </div>
-                <Button onClick={() => void handleSendMsg()} disabled={sending || msgSelected.size === 0} className="w-full bg-rose-600 hover:bg-rose-700">
+                <Button onClick={() => void handleSendMsg()} disabled={!canSend || sending || msgSelected.size === 0} className="w-full bg-rose-600 hover:bg-rose-700">
                   {sending ? t("composer.sending") : t("composer.send")}
                 </Button>
                 <p className="text-xs text-slate-500 dark:text-slate-400">{t("composer.hint")}</p>
@@ -756,7 +769,7 @@ export default function ComPage() {
 
                 <Button
                   onClick={() => void handleSendSms()}
-                  disabled={smsSending || smsSelectedWithPhone === 0 || !smsMessage.trim()}
+                  disabled={!canSend || smsSending || smsSelectedWithPhone === 0 || !smsMessage.trim()}
                   className="w-full gap-2 bg-rose-600 hover:bg-rose-700"
                 >
                   <Send className="h-4 w-4" />

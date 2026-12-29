@@ -35,6 +35,8 @@ import { useLocale } from "next-intl";
 import { useAuth } from "../context/AuthContext";
 import { useNotificationContext } from "../context/NotificationContext";
 import ProtectedRoute from "./ProtectedRoute";
+import { usePermissions } from "../hooks/usePermissions";
+import type { Permission } from "../types/permissions";
 import Modal from "./Modal";
 import ConfirmDialog from "./ConfirmDialog";
 import { Button } from "@/components/ui/button";
@@ -119,6 +121,15 @@ import type {
 const TABS = ["employees", "leaves", "payroll", "reports", "evaluations", "config"] as const;
 type TabId = (typeof TABS)[number];
 
+// Onglets réservés à une permission en plus de `hr.view` (accès au module).
+// La paie expose les salaires et les bulletins : elle n'est pas visible avec
+// le seul accès RH.
+const TAB_PERMISSIONS: Partial<Record<TabId, Permission>> = {
+    payroll: "hr.payroll",
+    evaluations: "hr.evaluations",
+    config: "hr.config",
+};
+
 const LEAVE_TYPES: LeaveType[] = ["annuel", "maladie", "maternite", "paternite", "sans_solde", "autre"];
 const EMPLOYEE_STATUSES: EmployeeStatus[] = ["actif", "suspendu", "inactif"];
 
@@ -141,7 +152,7 @@ function monthLabel(m: number): string {
 
 export default function HRManagement() {
     return (
-        <ProtectedRoute requiredRole="supervisor">
+        <ProtectedRoute requiredRole="user" requiredPermission="hr.view">
             <HRManagementInner />
         </ProtectedRoute>
     );
@@ -152,11 +163,18 @@ function HRManagementInner() {
     const { user } = useAuth();
     const { showNotification } = useNotificationContext();
     const router = useRouter();
-    const [tab, setTab] = useState<TabId>("employees");
+    const { hasPermission } = usePermissions();
+    const [selectedTab, setTab] = useState<TabId>("employees");
+    const canSeeTab = (id: TabId) => {
+        const perm = TAB_PERMISSIONS[id];
+        return !perm || hasPermission(perm);
+    };
+    // Un onglet dont la permission vient d'être retirée retombe sur « employés ».
+    const tab: TabId = canSeeTab(selectedTab) ? selectedTab : "employees";
 
     const employeesQ = useEmployees();
     const leavesQ = useLeaveRequests();
-    const payslipsQ = usePayslips();
+    const payslipsQ = usePayslips({ enabled: hasPermission("hr.payroll") });
     const reportsQ = useDailyReports();
 
     const employees = employeesQ.data ?? [];
@@ -187,11 +205,13 @@ function HRManagementInner() {
                     label={t("stats.pendingLeaves")}
                     value={(leavesQ.data ?? []).filter((l) => l.statut === "en_attente").length}
                 />
-                <StatCard
-                    icon={<Receipt className="w-5 h-5" />}
-                    label={t("stats.payslips")}
-                    value={(payslipsQ.data ?? []).length}
-                />
+                {canSeeTab("payroll") && (
+                    <StatCard
+                        icon={<Receipt className="w-5 h-5" />}
+                        label={t("stats.payslips")}
+                        value={(payslipsQ.data ?? []).length}
+                    />
+                )}
                 <StatCard
                     icon={<ClipboardList className="w-5 h-5" />}
                     label={t("stats.reports")}
@@ -207,18 +227,24 @@ function HRManagementInner() {
                 <TabButton active={tab === "leaves"} onClick={() => setTab("leaves")} icon={<CalendarDays className="w-4 h-4" />}>
                     {t("tabs.leaves")}
                 </TabButton>
-                <TabButton active={tab === "payroll"} onClick={() => setTab("payroll")} icon={<Receipt className="w-4 h-4" />}>
-                    {t("tabs.payroll")}
-                </TabButton>
+                {canSeeTab("payroll") && (
+                    <TabButton active={tab === "payroll"} onClick={() => setTab("payroll")} icon={<Receipt className="w-4 h-4" />}>
+                        {t("tabs.payroll")}
+                    </TabButton>
+                )}
                 <TabButton active={tab === "reports"} onClick={() => setTab("reports")} icon={<ClipboardList className="w-4 h-4" />}>
                     {t("tabs.reports")}
                 </TabButton>
-                <TabButton active={tab === "evaluations"} onClick={() => setTab("evaluations")} icon={<Star className="w-4 h-4" />}>
-                    {t("tabs.evaluations")}
-                </TabButton>
-                <TabButton active={tab === "config"} onClick={() => setTab("config")} icon={<Settings2 className="w-4 h-4" />}>
-                    {t("tabs.config")}
-                </TabButton>
+                {canSeeTab("evaluations") && (
+                    <TabButton active={tab === "evaluations"} onClick={() => setTab("evaluations")} icon={<Star className="w-4 h-4" />}>
+                        {t("tabs.evaluations")}
+                    </TabButton>
+                )}
+                {canSeeTab("config") && (
+                    <TabButton active={tab === "config"} onClick={() => setTab("config")} icon={<Settings2 className="w-4 h-4" />}>
+                        {t("tabs.config")}
+                    </TabButton>
+                )}
             </div>
 
             {/* Panels */}
@@ -741,6 +767,8 @@ function EmployeesPanel({
 }) {
     const t = useTranslations("hrManagement");
     const locale = useLocale();
+    const { hasPermission } = usePermissions();
+    const canManage = hasPermission("hr.employees");
     const create = useCreateEmployee();
     const update = useUpdateEmployee();
     const del = useDeleteEmployee();
@@ -1075,10 +1103,12 @@ function EmployeesPanel({
                             ? t("employees.showActive")
                             : t("employees.showArchived")}
                     </Button>
-                    <Button onClick={openCreate} disabled={showArchived}>
-                        <Plus className="w-4 h-4 mr-2" />
-                        {t("employees.add")}
-                    </Button>
+                    {canManage && (
+                        <Button onClick={openCreate} disabled={showArchived}>
+                            <Plus className="w-4 h-4 mr-2" />
+                            {t("employees.add")}
+                        </Button>
+                    )}
                 </div>
             </CardHeader>
             <CardContent>
@@ -1146,7 +1176,15 @@ function EmployeesPanel({
                                         <div className="flex justify-end">
                                             <DropdownMenu
                                                 actions={
-                                                    showArchived
+                                                    !canManage
+                                                        ? [
+                                                              {
+                                                                  label: t("employees.viewDetail"),
+                                                                  icon: <User className="w-4 h-4" />,
+                                                                  onClick: () => onView(e),
+                                                              },
+                                                          ]
+                                                        : showArchived
                                                         ? [
                                                               {
                                                                   label: t("employees.viewDetail"),
@@ -1927,6 +1965,8 @@ function LeavesPanel({
     onSuccess: (msg: string) => void;
 }) {
     const t = useTranslations("hrManagement");
+    const { hasPermission } = usePermissions();
+    const canManage = hasPermission("hr.leaves");
     const create = useCreateLeaveRequest();
     const review = useReviewLeaveRequest();
     const del = useDeleteLeaveRequest();
@@ -2006,10 +2046,12 @@ function LeavesPanel({
                     </CardTitle>
                     <CardDescription>{t("leaves.description")}</CardDescription>
                 </div>
-                <Button onClick={openCreate} disabled={employees.length === 0}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    {t("leaves.add")}
-                </Button>
+                {canManage && (
+                    <Button onClick={openCreate} disabled={employees.length === 0}>
+                        <Plus className="w-4 h-4 mr-2" />
+                        {t("leaves.add")}
+                    </Button>
+                )}
             </CardHeader>
             <CardContent>
                 <Table>
@@ -2042,6 +2084,7 @@ function LeavesPanel({
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end">
+                                            {canManage && (
                                             <DropdownMenu
                                                 actions={[
                                                     ...(l.statut === "en_attente"
@@ -2066,6 +2109,7 @@ function LeavesPanel({
                                                     },
                                                 ]}
                                             />
+                                            )}
                                         </div>
                                     </TableCell>
                                 </TableRow>
@@ -2816,6 +2860,9 @@ function ReportsPanel({
 }) {
     const t = useTranslations("hrManagement");
     const tcs = useTranslations("publicReport.form.callStats");
+    // Saisir ou supprimer un rapport d'activité = gérer les dossiers employés.
+    const { hasPermission } = usePermissions();
+    const canManage = hasPermission("hr.employees");
     const create = useCreateDailyReport();
     const del = useDeleteDailyReport();
     const [compileOpen, setCompileOpen] = useState(false);
@@ -3011,10 +3058,12 @@ function ReportsPanel({
                             <ClipboardList className="w-4 h-4 mr-2" />
                             {t("reports.compile")}
                         </Button>
-                        <Button onClick={openCreate} disabled={employees.length === 0}>
-                            <Plus className="w-4 h-4 mr-2" />
-                            {t("reports.add")}
-                        </Button>
+                        {canManage && (
+                            <Button onClick={openCreate} disabled={employees.length === 0}>
+                                <Plus className="w-4 h-4 mr-2" />
+                                {t("reports.add")}
+                            </Button>
+                        )}
                     </div>
                 </div>
 
@@ -3176,12 +3225,16 @@ function ReportsPanel({
                                                         icon: <Eye className="w-4 h-4" />,
                                                         onClick: () => setViewing(r),
                                                     },
-                                                    {
-                                                        label: t("reports.confirmDeleteTitle"),
-                                                        icon: <Trash2 className="w-4 h-4" />,
-                                                        onClick: () => setConfirmDel(r),
-                                                        variant: "danger" as const,
-                                                    },
+                                                    ...(canManage
+                                                        ? [
+                                                              {
+                                                                  label: t("reports.confirmDeleteTitle"),
+                                                                  icon: <Trash2 className="w-4 h-4" />,
+                                                                  onClick: () => setConfirmDel(r),
+                                                                  variant: "danger" as const,
+                                                              },
+                                                          ]
+                                                        : []),
                                                 ]}
                                             />
                                         </div>

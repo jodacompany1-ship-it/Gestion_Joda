@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRole, AuthSession } from "@/app/lib/auth";
+import { requirePermission, AuthSession } from "@/app/lib/auth";
 import { sendPayslipEmail, getLang } from "@/app/lib/emailService";
 
 async function handle(req: NextRequest, _session: AuthSession) {
@@ -44,4 +44,4 @@ async function handle(req: NextRequest, _session: AuthSession) {
     }
 }
 
-export const POST = requireRole(["supervisor", "admin", "super_admin"], handle);
+export const POST = requirePermission("hr.payroll", handle);

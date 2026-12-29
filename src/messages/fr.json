@@ -3033,5 +3033,9 @@
     "errorTooShort": "Le mot de passe doit contenir au moins 8 caractères.",
     "errorMissingToken": "Lien incomplet. Ouvrez le lien reçu par email ou SMS, ou demandez-en un nouveau.",
     "errorDefault": "La modification a échoué. Réessayez ou demandez un nouveau lien."
+  },
+  "permissionGate": {
+    "readOnly": "Accès en lecture seule : vous n'avez pas la permission « {permission} ».",
+    "notAllowed": "Action non autorisée pour votre compte"
   }
 }

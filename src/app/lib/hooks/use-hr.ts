@@ -246,9 +246,11 @@ export function useDeleteLeaveRequest() {
 }
 
 // ─── Payslips ──────────────────────────────────────────────────────────────
-export function usePayslips() {
+// `enabled: false` quand l'utilisateur n'a pas `hr.payroll` : rien n'est chargé.
+export function usePayslips(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: PAYSLIPS_KEY,
+    enabled: options.enabled ?? true,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('payslips')
@@ -457,9 +459,10 @@ export function useDeleteDeductionRule() {
 }
 
 // ─── Deduction occurrences ────────────────────────────────────────────────
-export function useDeductionOccurrences() {
+export function useDeductionOccurrences(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: DEDUCTION_OCC_KEY,
+    enabled: options.enabled ?? true,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('hr_deduction_occurrences')

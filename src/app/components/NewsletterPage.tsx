@@ -13,6 +13,8 @@ import {
     Zap,
 } from "lucide-react";
 import ProtectedRoute from "./ProtectedRoute";
+import { usePermissions } from "../hooks/usePermissions";
+import ReadOnlyNotice from "./shared/ReadOnlyNotice";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -110,6 +112,8 @@ const AUTOMATION_RULES = [
 
 export default function NewsletterPage() {
     const { showNotification } = useNotificationContext();
+    const { hasPermission, loading: permissionsLoading } = usePermissions();
+    const canSend = hasPermission("newsletter.send");
 
     const [tab, setTab] = useState<Tab>("campaign");
     const [filter, setFilter] = useState<FilterId>("all");
@@ -157,6 +161,7 @@ export default function NewsletterPage() {
     };
 
     const handleSend = async () => {
+        if (!canSend) return;
         if (!subject.trim() || !message.trim()) {
             showNotification("L'objet et le message sont requis", "error");
             return;
@@ -198,8 +203,9 @@ export default function NewsletterPage() {
         }`;
 
     return (
-        <ProtectedRoute requiredRole="agent">
+        <ProtectedRoute requiredRole="user" requiredPermission="newsletter.view">
             <div className="space-y-6">
+                {!permissionsLoading && !canSend && <ReadOnlyNotice permission="newsletter.send" />}
                 {/* Header */}
                 <div className="flex items-start justify-between">
                     <div>
@@ -334,7 +340,7 @@ export default function NewsletterPage() {
                             <div className="flex items-center justify-between flex-wrap gap-3">
                                 <Button
                                     onClick={handleSend}
-                                    disabled={isSending || !subject.trim() || !message.trim()}
+                                    disabled={!canSend || isSending || !subject.trim() || !message.trim()}
                                     className="bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-2"
                                 >
                                     <Send className="w-4 h-4" />
