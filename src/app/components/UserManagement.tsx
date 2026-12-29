@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Permission, PERMISSION_LABELS, PERMISSION_GROUPS, PERMISSION_DESCRIPTIONS } from "../types/permissions";
-import { fetchRolePermissionMap, roleHasPermission, isRoleConfigured, ALL_PERMISSIONS, type RolePermissionMap } from "../lib/rolePermissions";
+import { fetchRolePermissionMap, roleHasPermission, resolvePermission, isRoleConfigured, ALL_PERMISSIONS, type RolePermissionMap } from "../lib/rolePermissions";
 import { Check, KeyRound, Loader2, Power, PowerOff, Shield, Trash2, X } from "lucide-react";
 import DropdownMenu from "./shared/DropdownMenu";
 import PhoneInput from "./shared/PhoneInput";
@@ -61,6 +61,8 @@ export default function UserManagement() {
     const { data: usersData, isLoading: loading } = useUsers();
     const dbUsers = (usersData ?? []) as unknown as DbUser[];
     const invalidateUsers = () => queryClient.invalidateQueries({ queryKey: USERS_KEY });
+    // Nom lisible du compte pour les messages du journal d'activité.
+    const accountName = (userId: string) => dbUsers.find((u) => u.id === userId)?.name ?? "un compte";
     const [activeTab, setActiveTab] = useState("users");
     const [formData, setFormData] = useState({
         username: "",
@@ -424,7 +426,7 @@ export default function UserManagement() {
                 await logActivity(
                     currentUser.id, currentUser.name, currentUser.role,
                     "user_update", "user_permissions", userId,
-                    `Permission ${currentlyGranted ? "retirée" : "accordée"} — ${permission} → utilisateur ${userId}`,
+                    `Autorisation ${currentlyGranted ? "retirée" : "accordée"} : « ${PERMISSION_LABELS[permission]} » pour ${accountName(userId)}`,
                     { target_user_id: userId, permission, granted: !currentlyGranted }
                 );
             }
@@ -479,7 +481,7 @@ export default function UserManagement() {
                 await logActivity(
                     currentUser.id, currentUser.name, currentUser.role,
                     "user_update", "user_permissions", userId,
-                    `Groupe de permissions ${grantAll ? "accordé" : "retiré"} — ${group} → utilisateur ${userId}`,
+                    `Groupe d'autorisations ${grantAll ? "accordé" : "retiré"} : « ${group} » pour ${accountName(userId)}`,
                     { target_user_id: userId, group, granted: grantAll }
                 );
             }
@@ -531,7 +533,7 @@ export default function UserManagement() {
                 await logActivity(
                     currentUser.id, currentUser.name, currentUser.role,
                     "user_update", "role_permissions", role,
-                    `Permission de rôle ${currentlyGranted ? "retirée" : "accordée"} — ${permission} → rôle ${role}`,
+                    `Autorisation ${currentlyGranted ? "retirée" : "accordée"} : « ${PERMISSION_LABELS[permission]} » pour le rôle ${getRoleLabel(role)}`,
                     { role, permission, granted: !currentlyGranted }
                 );
             }
@@ -570,7 +572,7 @@ export default function UserManagement() {
                 await logActivity(
                     currentUser.id, currentUser.name, currentUser.role,
                     "user_update", "role_permissions", role,
-                    `Groupe de permissions de rôle ${grantAll ? "accordé" : "retiré"} — ${group} → rôle ${role}`,
+                    `Groupe d'autorisations ${grantAll ? "accordé" : "retiré"} : « ${group} » pour le rôle ${getRoleLabel(role)}`,
                     { role, group, granted: grantAll }
                 );
             }
@@ -583,11 +585,13 @@ export default function UserManagement() {
         }
     };
 
-    const hasPermission = (userId: string, permission: Permission, role: string): boolean => {
-        const customPerm = userPermissions.find((entry) => entry.user_id === userId && entry.permission === permission);
-        if (customPerm) return customPerm.granted;
-        return roleHasPermission(role, permission, roleMap);
-    };
+    const hasPermission = (userId: string, permission: Permission, role: string): boolean =>
+        resolvePermission(
+            role,
+            permission,
+            roleMap,
+            userPermissions.filter((entry) => entry.user_id === userId),
+        );
 
     const isCustomPermission = (userId: string, permission: Permission): boolean => {
         return userPermissions.some((entry) => entry.user_id === userId && entry.permission === permission);
@@ -795,7 +799,6 @@ export default function UserManagement() {
                                                                         <div>
                                                                             <div className="text-sm font-medium">{PERMISSION_LABELS[perm as Permission]}</div>
                                                                             <div className="text-xs text-slate-500 dark:text-slate-400">{PERMISSION_DESCRIPTIONS[perm as Permission]}</div>
-                                                                            <div className="mt-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500">{perm}</div>
                                                                         </div>
                                                                     </div>
                                                                     <div className="flex items-center gap-2">
@@ -895,7 +898,6 @@ export default function UserManagement() {
                                                                     <div>
                                                                         <div className="text-sm font-medium">{PERMISSION_LABELS[perm]}</div>
                                                                         <div className="text-xs text-slate-500 dark:text-slate-400">{PERMISSION_DESCRIPTIONS[perm]}</div>
-                                                                        <div className="mt-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500">{perm}</div>
                                                                     </div>
                                                                 </div>
                                                                 {granted ? (

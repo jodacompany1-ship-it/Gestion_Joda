@@ -17,7 +17,7 @@ export default function EmployeeDetailPage() {
     const { showNotification } = useNotificationContext();
 
     return (
-        <ProtectedRoute requiredRole="supervisor">
+        <ProtectedRoute requiredRole="user" requiredPermission="hr.view">
             <EmployeeDetail
                 employeeId={employeeId}
                 onBack={() => router.push("/rh")}

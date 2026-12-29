@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireRole, AuthSession } from "@/app/lib/auth";
+import { requirePermission, AuthSession } from "@/app/lib/auth";
 import { sendReportPinEmail, EMAIL_APP_URL } from "@/app/lib/emailService";
 import { sendSmsToPhone } from "@/app/lib/smsService";
 
@@ -96,4 +96,4 @@ async function handle(req: NextRequest, _session: AuthSession) {
     }
 }
 
-export const POST = requireRole(["supervisor", "admin", "super_admin"], handle);
+export const POST = requirePermission("hr.employees", handle);

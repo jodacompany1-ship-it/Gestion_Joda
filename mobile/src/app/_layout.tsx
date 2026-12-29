@@ -7,6 +7,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 
 import { queryClient } from '@/lib/query-client';
 import { AuthProvider, useAuth, type UserRole } from '@/lib/auth-context';
+import { usePermissions } from '@/lib/permissions';
 import { ToastProvider } from '@/components/ui';
 import { ThemeProvider, useColors, useThemePref } from '@/theme/theme';
 
@@ -24,9 +25,14 @@ function spaceForRole(role: UserRole): 'student' | 'staff' | 'admin' {
  *   - session étudiant          → (tabs)   — portail étudiant
  *   - session agent/user        → (staff)  — app Agent
  *   - session admin/supervisor  → (admin)  — app Admin
+ *   - rh (racine)               → personnel ayant `hr.view`, depuis l'app
+ *     Admin comme depuis l'app Agent. Déclaré UNE seule fois ici : les
+ *     groupes ne changent pas l'URL, un doublon (admin)/rh + (staff)/rh
+ *     se disputerait « /rh » (cf. docs Expo Router, Protected routes).
  */
 function RootNavigator() {
   const { user, loading } = useAuth();
+  const { can } = usePermissions();
   const colors = useColors();
   const { mode } = useThemePref();
 
@@ -62,6 +68,9 @@ function RootNavigator() {
         </Stack.Protected>
         <Stack.Protected guard={ready && space === 'admin'}>
           <Stack.Screen name="(admin)" />
+        </Stack.Protected>
+        <Stack.Protected guard={ready && space !== 'student' && can('hr.view')}>
+          <Stack.Screen name="rh" />
         </Stack.Protected>
       </Stack>
     </>

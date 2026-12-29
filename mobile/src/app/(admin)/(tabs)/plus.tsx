@@ -21,6 +21,7 @@ import {
 
 import { useAuth } from '@/lib/auth-context';
 import { canAccess, roleLabel, type AdminModule } from '@/lib/access';
+import { usePermissions } from '@/lib/permissions';
 import {
   Avatar,
   Chip,
@@ -68,7 +69,7 @@ const GROUPS: Group[] = [
   },
   {
     title: 'Ressources humaines',
-    items: [{ module: 'rh', label: 'RH', sub: 'Employés, congés, paie, rapports', icon: ClipboardList, tone: 'red', route: '/(admin)/rh' }],
+    items: [{ module: 'rh', label: 'RH', sub: 'Employés, congés, paie, rapports', icon: ClipboardList, tone: 'red', route: '/rh' }],
   },
   {
     title: 'Administration',
@@ -90,6 +91,7 @@ export default function AdminPlus() {
   const T = useText();
   const iconTint = useIconTint();
   const { user, logout } = useAuth();
+  const { can } = usePermissions();
   const role = user?.role;
 
   function confirmLogout() {
@@ -118,7 +120,7 @@ export default function AdminPlus() {
           </GlassCard>
 
           {GROUPS.map((g) => {
-            const items = g.items.filter((it) => canAccess(role, it.module));
+            const items = g.items.filter((it) => canAccess(role, it.module, can));
             if (!items.length) return null;
             return (
               <View key={g.title} style={{ gap: 8 }}>

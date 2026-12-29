@@ -8,6 +8,8 @@ import { useNotificationContext } from "../context/NotificationContext";
 import { createClient } from "../lib/supabase/client";
 import { logActivity } from "../utils/activityLogger";
 import ProtectedRoute from "./ProtectedRoute";
+import { usePermissions } from "../hooks/usePermissions";
+import ReadOnlyNotice from "./shared/ReadOnlyNotice";
 import {
     PaymentConfig,
     PaymentConfigTranche,
@@ -130,6 +132,8 @@ function ServiceConfigCard({
     const { user } = useAuth();
     const { getConfig } = usePaymentConfig();
     const { showNotification } = useNotificationContext();
+    const { hasPermission } = usePermissions();
+    const canEdit = hasPermission("fee_config.edit");
     const supabase = createClient();
     const t = useTranslations("feeConfig");
     const original = getConfig(serviceType);
@@ -169,6 +173,7 @@ function ServiceConfigCard({
         draft.deadline_offset_days !== original.deadline_offset_days;
 
     const handleSave = async () => {
+        if (!canEdit) return;
         setSaving(true);
         try {
             const payload = {
@@ -229,6 +234,9 @@ function ServiceConfigCard({
 
     return (
         <Card className="joda-surface border-0 shadow-none">
+            {/* Sans fee_config.edit : la fiche reste lisible, tous ses champs et
+                boutons sont désactivés nativement par le fieldset. */}
+            <fieldset disabled={!canEdit} className="contents">
             <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                     <CardTitle className="text-base">{draft.label}</CardTitle>
@@ -355,6 +363,7 @@ function ServiceConfigCard({
                     )}
                 </div>
             </CardContent>
+            </fieldset>
         </Card>
     );
 }
@@ -365,6 +374,8 @@ function getBourseServiceTypeFromTabs(niveau: BourseNiveauTab, origin: BourseOri
 }
 
 export default function FeeConfigManagement() {
+    const { hasPermission, loading: permissionsLoading } = usePermissions();
+    const canEdit = hasPermission("fee_config.edit");
     const { refresh } = usePaymentConfig();
     const [activeTab, setActiveTab] = useState<TabId>("bourse");
     const [bourseNiveauTab, setBourseNiveauTab] = useState<BourseNiveauTab>("bachelor");
@@ -377,8 +388,9 @@ export default function FeeConfigManagement() {
     };
 
     return (
-        <ProtectedRoute requiredRole="admin">
+        <ProtectedRoute requiredRole="user" requiredPermission="fee_config.view">
             <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+                {!permissionsLoading && !canEdit && <ReadOnlyNotice permission="fee_config.edit" />}
 
                 {/* Header */}
                 <div className="joda-surface">

@@ -1,15 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, AuthSession } from "@/app/lib/auth";
+import { requirePermission, AuthSession } from "@/app/lib/auth";
 
 const SMS_BALANCE_URL = "https://smsvas.com/bulk/public/index.php/api/v1/smscredit";
 
-async function handleSmsBalance(_req: NextRequest, session: AuthSession) {
+async function handleSmsBalance(_req: NextRequest, _session: AuthSession) {
   try {
-    const role = session.user.role;
-    if (!["agent", "admin", "super_admin"].includes(role)) {
-      return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
-    }
-
     // Sans identifiants, l'API smsvas répond en HTTP 200 mais sans champ `credit` :
     // on remontait alors silencieusement 0. On échoue explicitement à la place.
     if (!process.env.SMS_API_USER || !process.env.SMS_API_PASSWORD) {
@@ -56,4 +51,4 @@ async function handleSmsBalance(_req: NextRequest, session: AuthSession) {
   }
 }
 
-export const GET = requireAuth(handleSmsBalance);
+export const GET = requirePermission("communication.send", handleSmsBalance);

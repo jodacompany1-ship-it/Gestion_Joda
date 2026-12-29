@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireRole, AuthSession } from "@/app/lib/auth";
+import { requirePermission, AuthSession } from "@/app/lib/auth";
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -52,4 +52,4 @@ async function handle(req: NextRequest, session: AuthSession) {
     }
 }
 
-export const POST = requireRole(["supervisor", "admin", "super_admin"], handle);
+export const POST = requirePermission("hr.payroll", handle);

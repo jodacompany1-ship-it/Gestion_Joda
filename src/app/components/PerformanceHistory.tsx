@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "../context/AuthContext";
+import { usePermissions } from "../hooks/usePermissions";
 import { usePayments } from "../lib/hooks/use-payments";
 import { useStudents } from "../lib/hooks/use-students";
 import { useUsers } from "../lib/hooks/use-users";
@@ -583,7 +584,9 @@ export default function PerformanceHistory() {
     const locale = useLocale();
     const dateLocale = locale === "en" ? "en-US" : "fr-FR";
 
-    const isAdmin = ["admin", "super_admin", "supervisor"].includes(user?.role ?? "");
+    // Vue équipe (tous les agents) : régie par la permission, plus par le rôle.
+    const { hasPermission } = usePermissions();
+    const isAdmin = hasPermission("performance.view");
 
     const { data: allPaymentsRaw = [], isLoading: loadingPayments, isError } = usePayments();
     const { data: studentsRaw = [], isLoading: loadingStudents } = useStudents();
@@ -999,7 +1002,7 @@ export default function PerformanceHistory() {
     // ── Render ──────────────────────────────────────────────────────────────────
 
     return (
-        <ProtectedRoute requiredRole="supervisor">
+        <ProtectedRoute requiredRole="user" requiredPermission="performance.view">
             <div className="space-y-6 p-4 sm:p-6 lg:p-8">
 
                 {/* Header */}

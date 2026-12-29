@@ -58,7 +58,18 @@ export function getFriendlyErrorMessage(error: unknown, options?: FriendlyErrorO
         return "Votre session n'est plus valide. Reconnectez-vous puis recommencez.";
     }
 
-    if (message.includes("network") || message.includes("failed to fetch") || message.includes("fetch failed")) {
+    // Chaque navigateur formule l'échec réseau à sa façon : Chrome « Failed to fetch »,
+    // Safari/iOS « Load failed », Firefox « NetworkError when attempting to fetch ».
+    // supabase-js les enveloppe dans AuthRetryableFetchError (status 0).
+    const errorName =
+        error && typeof error === "object" && "name" in error && typeof error.name === "string" ? error.name : "";
+    if (
+        errorName === "AuthRetryableFetchError" ||
+        message.includes("network") ||
+        message.includes("failed to fetch") ||
+        message.includes("fetch failed") ||
+        message.includes("load failed")
+    ) {
         return "Connexion au serveur impossible. Vérifiez votre réseau puis réessayez.";
     }
 

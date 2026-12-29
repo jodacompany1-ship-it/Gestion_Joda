@@ -1,4 +1,5 @@
 import type { UserRole } from './auth-context';
+import type { MobilePermission } from './permissions';
 
 /* ============================================================
    Accès par rôle de l'app Admin — reproduit les sections de menu
@@ -52,8 +53,26 @@ const MIN_RANK: Record<AdminModule, number> = {
   notifications: RANK.user,
 };
 
-export function canAccess(role: UserRole | undefined, module: AdminModule): boolean {
+/**
+ * Modules régis par une permission granulaire plutôt que par le rang du rôle
+ * (même clé que le menu web, `ITEM_PERMISSIONS` dans (app)/layout.tsx).
+ */
+const MODULE_PERMISSION: Partial<Record<AdminModule, MobilePermission>> = {
+  rh: 'hr.view',
+};
+
+/**
+ * `can` vient de `usePermissions()`. Sans lui, un module régi par une
+ * permission reste masqué (échec fermé).
+ */
+export function canAccess(
+  role: UserRole | undefined,
+  module: AdminModule,
+  can?: (permission: MobilePermission) => boolean,
+): boolean {
   if (!role) return false;
+  const permission = MODULE_PERMISSION[module];
+  if (permission) return !!can && can(permission);
   return (RANK[role] ?? 0) >= MIN_RANK[module];
 }
 

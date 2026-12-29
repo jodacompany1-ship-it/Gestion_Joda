@@ -82,6 +82,8 @@ import {
     quotaProductivityScore,
     WEEKLY_CALL_QUOTA,
 } from "../../lib/callActivityStats";
+import { usePermissions } from "../../hooks/usePermissions";
+import type { Permission } from "../../types/permissions";
 
 type DetailTab = "overview" | "history" | "reports" | "leaves" | "payroll" | "deductions" | "evaluations" | "annual";
 
@@ -125,7 +127,23 @@ export default function EmployeeDetail({
 }) {
     const t = useTranslations("hrManagement");
     const tcs = useTranslations("publicReport.form.callStats");
-    const [tab, setTab] = useState<DetailTab>("overview");
+    const { hasPermission } = usePermissions();
+    // Paie et retenues (montants, bulletins) : hr.payroll ; évaluations : hr.evaluations.
+    const DETAIL_TAB_PERMISSIONS: Partial<Record<DetailTab, Permission>> = {
+        payroll: "hr.payroll",
+        deductions: "hr.payroll",
+        evaluations: "hr.evaluations",
+        // Le bilan annuel est construit sur le net payé et les retenues.
+        annual: "hr.payroll",
+    };
+    const canSeeTab = (id: DetailTab) => {
+        const perm = DETAIL_TAB_PERMISSIONS[id];
+        return !perm || hasPermission(perm);
+    };
+    const canSeePayroll = hasPermission("hr.payroll");
+    const canSeeEvaluations = hasPermission("hr.evaluations");
+    const [selectedTab, setTab] = useState<DetailTab>("overview");
+    const tab: DetailTab = canSeeTab(selectedTab) ? selectedTab : "overview";
     const [periodFrom, setPeriodFrom] = useState("");
     const [periodTo, setPeriodTo] = useState("");
     const [bilanYear, setBilanYear] = useState(new Date().getFullYear());
@@ -137,10 +155,12 @@ export default function EmployeeDetail({
     );
     const reportsQ = useDailyReports();
     const leavesQ = useLeaveRequests();
-    const payslipsQ = usePayslips();
+    // Sans hr.payroll : ni bulletins ni retenues chargés, donc absents aussi de
+    // l'historique et du dossier imprimé (pas seulement masqués à l'écran).
+    const payslipsQ = usePayslips({ enabled: canSeePayroll });
     const rulesQ = useDeductionRules();
-    const occQ = useDeductionOccurrences();
-    const evalQ = useEmployeeEvaluations();
+    const occQ = useDeductionOccurrences({ enabled: canSeePayroll });
+    const evalQ = useEmployeeEvaluations({ enabled: canSeeEvaluations });
     const deletePayslip = useDeletePayslip();
     const [confirmDelPayslip, setConfirmDelPayslip] = useState<Payslip | null>(null);
 
@@ -157,9 +177,22 @@ export default function EmployeeDetail({
 
     const reports = useMemo(() => (reportsQ.data ?? []).filter((r) => r.employee_id === employee?.id), [reportsQ.data, employee]);
     const leaves = useMemo(() => (leavesQ.data ?? []).filter((l) => l.employee_id === employee?.id), [leavesQ.data, employee]);
-    const payslips = useMemo(() => (payslipsQ.data ?? []).filter((p) => p.employee_id === employee?.id), [payslipsQ.data, employee]);
-    const occurrences = useMemo(() => (occQ.data ?? []).filter((o) => o.employee_id === employee?.id), [occQ.data, employee]);
-    const evaluations = useMemo(() => (evalQ.data ?? []).filter((ev) => ev.employee_id === employee?.id), [evalQ.data, employee]);
+    // Le cache React Query peut déjà contenir ces données (autre écran) : on les
+    // ignore explicitement plutôt que de compter sur `enabled`.
+    const payslips = useMemo(
+        () => (canSeePayroll ? (payslipsQ.data ?? []).filter((p) => p.employee_id === employee?.id) : []),
+        [canSeePayroll, payslipsQ.data, employee]
+    );
+    const occurrences = useMemo(
+        () => (canSeePayroll ? (occQ.data ?? []).filter((o) => o.employee_id === employee?.id) : []),
+        [canSeePayroll, occQ.data, employee]
+    );
+    // Même principe que la paie : sans hr.evaluations, aucune note n'entre dans
+    // la page (aperçu, historique, dossier imprimé), même si le cache en contient.
+    const evaluations = useMemo(
+        () => (canSeeEvaluations ? (evalQ.data ?? []).filter((ev) => ev.employee_id === employee?.id) : []),
+        [canSeeEvaluations, evalQ.data, employee]
+    );
     const rules = rulesQ.data ?? [];
 
     const lastEvaluation = evaluations[0] ?? null;
@@ -257,8 +290,8 @@ export default function EmployeeDetail({
     }, [monthly, payslips, bilanYear, annualEvaluations]);
 
     const sections = useMemo<DossierSection[]>(
-        () => (employee ? buildProfileSections(employee, supervisorName, t as TFn) : []),
-        [employee, supervisorName, t]
+        () => (employee ? buildProfileSections(employee, supervisorName, t as TFn, canSeePayroll) : []),
+        [employee, supervisorName, t, canSeePayroll]
     );
 
     const history = useMemo<DossierHistoryRow[]>(
@@ -274,14 +307,24 @@ export default function EmployeeDetail({
             { label: t("detail.stats.hoursWorked"), value: `${totalHours} h` },
             { label: t("detail.stats.approvedDays"), value: String(approvedLeaves) },
             { label: t("detail.stats.pendingLeaves"), value: String(pendingLeaves) },
-            { label: t("detail.stats.totalPaid"), value: fmtMoney(totalPaid) },
-            { label: t("detail.stats.salary"), value: fmtMoney(employee?.salaire_base ?? 0) },
-            { label: t("detail.stats.totalDeductions"), value: fmtMoney(totalDeductions) },
-            { label: t("detail.stats.payslipCount"), value: String(payslips.length) },
+            ...(canSeePayroll
+                ? [{ label: t("detail.stats.totalPaid"), value: fmtMoney(totalPaid) }]
+                : []),
+            ...(canSeePayroll
+                ? [{ label: t("detail.stats.salary"), value: fmtMoney(employee?.salaire_base ?? 0) }]
+                : []),
+            ...(canSeePayroll
+                ? [
+                      { label: t("detail.stats.totalDeductions"), value: fmtMoney(totalDeductions) },
+                      { label: t("detail.stats.payslipCount"), value: String(payslips.length) },
+                  ]
+                : []),
             { label: t("detail.stats.reportCount"), value: String(reports.length) },
-            { label: t("detail.stats.lastRating"), value: lastEvaluation ? `${fmtNote(lastEvaluation.note_globale)} / 5` : "—" },
+            ...(canSeeEvaluations
+                ? [{ label: t("detail.stats.lastRating"), value: lastEvaluation ? `${fmtNote(lastEvaluation.note_globale)} / 5` : "—" }]
+                : []),
         ],
-        [t, totalHours, approvedLeaves, pendingLeaves, totalPaid, employee, totalDeductions, payslips.length, reports.length, lastEvaluation]
+        [t, totalHours, approvedLeaves, pendingLeaves, totalPaid, employee, totalDeductions, payslips.length, reports.length, lastEvaluation, canSeePayroll, canSeeEvaluations]
     );
 
     const handlePrint = (action: PrintAction = "print") => {
@@ -567,15 +610,21 @@ export default function EmployeeDetail({
                     <DetailTabBtn active={tab === "leaves"} onClick={() => setTab("leaves")} icon={<CalendarDays className="w-4 h-4" />}>
                         {t("detail.tabs.leaves")} ({leaves.length})
                     </DetailTabBtn>
-                    <DetailTabBtn active={tab === "payroll"} onClick={() => setTab("payroll")} icon={<Receipt className="w-4 h-4" />}>
-                        {t("detail.tabs.payroll")} ({payslips.length})
-                    </DetailTabBtn>
-                    <DetailTabBtn active={tab === "deductions"} onClick={() => setTab("deductions")} icon={<BadgePercent className="w-4 h-4" />}>
-                        {t("detail.tabs.deductions")} ({occurrences.length})
-                    </DetailTabBtn>
-                    <DetailTabBtn active={tab === "evaluations"} onClick={() => setTab("evaluations")} icon={<Star className="w-4 h-4" />}>
-                        {t("detail.tabs.evaluations")} ({evaluations.length})
-                    </DetailTabBtn>
+                    {canSeeTab("payroll") && (
+                        <DetailTabBtn active={tab === "payroll"} onClick={() => setTab("payroll")} icon={<Receipt className="w-4 h-4" />}>
+                            {t("detail.tabs.payroll")} ({payslips.length})
+                        </DetailTabBtn>
+                    )}
+                    {canSeeTab("deductions") && (
+                        <DetailTabBtn active={tab === "deductions"} onClick={() => setTab("deductions")} icon={<BadgePercent className="w-4 h-4" />}>
+                            {t("detail.tabs.deductions")} ({occurrences.length})
+                        </DetailTabBtn>
+                    )}
+                    {canSeeTab("evaluations") && (
+                        <DetailTabBtn active={tab === "evaluations"} onClick={() => setTab("evaluations")} icon={<Star className="w-4 h-4" />}>
+                            {t("detail.tabs.evaluations")} ({evaluations.length})
+                        </DetailTabBtn>
+                    )}
                     <DetailTabBtn active={tab === "annual"} onClick={() => setTab("annual")} icon={<CalendarDays className="w-4 h-4" />}>
                         {t("detail.tabs.annual")}
                     </DetailTabBtn>
@@ -587,12 +636,18 @@ export default function EmployeeDetail({
                             <StatBox label={t("detail.stats.hoursWorked")} value={`${totalHours} h`} />
                             <StatBox label={t("detail.stats.approvedDays")} value={String(approvedLeaves)} />
                             <StatBox label={t("detail.stats.pendingLeaves")} value={String(pendingLeaves)} />
-                            <StatBox label={t("detail.stats.totalPaid")} value={fmtMoney(totalPaid)} />
-                            <StatBox label={t("detail.stats.salary")} value={fmtMoney(employee.salaire_base)} />
-                            <StatBox label={t("detail.stats.totalDeductions")} value={fmtMoney(totalDeductions)} highlight={totalDeductions > 0} />
-                            <StatBox label={t("detail.stats.payslipCount")} value={String(payslips.length)} />
+                            {canSeePayroll && <StatBox label={t("detail.stats.totalPaid")} value={fmtMoney(totalPaid)} />}
+                            {canSeePayroll && <StatBox label={t("detail.stats.salary")} value={fmtMoney(employee.salaire_base)} />}
+                            {canSeePayroll && (
+                                <>
+                                    <StatBox label={t("detail.stats.totalDeductions")} value={fmtMoney(totalDeductions)} highlight={totalDeductions > 0} />
+                                    <StatBox label={t("detail.stats.payslipCount")} value={String(payslips.length)} />
+                                </>
+                            )}
                             <StatBox label={t("detail.stats.reportCount")} value={String(reports.length)} />
-                            <StatBox label={t("detail.stats.lastRating")} value={lastEvaluation ? `${fmtNote(lastEvaluation.note_globale)} / 5` : "—"} />
+                            {canSeeEvaluations && (
+                                <StatBox label={t("detail.stats.lastRating")} value={lastEvaluation ? `${fmtNote(lastEvaluation.note_globale)} / 5` : "—"} />
+                            )}
                         </div>
 
                         {/* Profil détaillé */}
@@ -1585,7 +1640,8 @@ function EvaluationsSection({
 function buildProfileSections(
     e: Employee,
     supervisorName: string | null,
-    t: TFn
+    t: TFn,
+    showSalary: boolean
 ): DossierSection[] {
     const dash = "—";
     const v = (val: string | number | null | undefined): string =>
@@ -1601,7 +1657,7 @@ function buildProfileSections(
                 { label: t("employees.col.position"), value: v(e.poste) },
                 { label: t("employees.col.department"), value: v(e.departement) },
                 { label: t("employees.col.status"), value: opt("employees.status", e.statut) },
-                { label: t("employees.col.salary"), value: fmtMoney(e.salaire_base) },
+                ...(showSalary ? [{ label: t("employees.col.salary"), value: fmtMoney(e.salaire_base) }] : []),
             ],
         },
         {

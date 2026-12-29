@@ -13,6 +13,7 @@ import {
     Wallet,
 } from "lucide-react";
 import Modal from "../Modal";
+import { usePermissions } from "../../hooks/usePermissions";
 import ConfirmDialog from "../ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,7 +86,11 @@ export default function HRConfigPanel({
     onSuccess: (msg: string) => void;
 }) {
     const t = useTranslations("hrManagement");
-    const [sub, setSub] = useState<SubTab>("rules");
+    // Salaires personnalisés et primes par employé : réservés à hr.payroll,
+    // comme tout affichage de salaire (hr.config seul = règles et échéanciers).
+    const canPayroll = usePermissions().hasPermission("hr.payroll");
+    const [selectedSub, setSub] = useState<SubTab>("rules");
+    const sub: SubTab = selectedSub === "pay_configs" && !canPayroll ? "rules" : selectedSub;
 
     return (
         <Card className="joda-surface border-0 shadow-none">
@@ -102,9 +107,11 @@ export default function HRConfigPanel({
                     <SubTabButton active={sub === "schedules"} onClick={() => setSub("schedules")} icon={<CalendarClock className="w-4 h-4" />}>
                         {t("config.tabs.schedules")}
                     </SubTabButton>
-                    <SubTabButton active={sub === "pay_configs"} onClick={() => setSub("pay_configs")} icon={<Wallet className="w-4 h-4" />}>
-                        {t("config.tabs.payConfigs")}
-                    </SubTabButton>
+                    {canPayroll && (
+                        <SubTabButton active={sub === "pay_configs"} onClick={() => setSub("pay_configs")} icon={<Wallet className="w-4 h-4" />}>
+                            {t("config.tabs.payConfigs")}
+                        </SubTabButton>
+                    )}
                 </div>
             </CardHeader>
             <CardContent>

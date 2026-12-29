@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { createClient } from "../lib/supabase/client";
 import { Permission } from "../types/permissions";
-import { fetchRolePermissionMap, roleHasPermission, type RolePermissionMap } from "../lib/rolePermissions";
+import { fetchRolePermissionMap, resolvePermission, type RolePermissionMap } from "../lib/rolePermissions";
 
 interface UserPermissionRow {
   permission: Permission;
@@ -79,14 +79,10 @@ export function usePermissions() {
   // une nouvelle fonction à chaque rendu fait recalculer ces memos et déclenche un
   // setState en boucle → l'interface se fige (clics sans effet).
   const hasPermission = useCallback(
-    (permission: Permission): boolean => {
-      // Une surcharge personnalisée (accord OU refus explicite) prime toujours.
-      const customPerm = customPermissions.find((p) => p.permission === permission);
-      if (customPerm) return customPerm.granted;
-
-      // Sinon, défauts du rôle : set éditable en base si configuré, sinon code.
-      return roleHasPermission(role, permission, roleMap);
-    },
+    (permission: Permission): boolean =>
+      // Surcharge individuelle prioritaire, sinon défaut du rôle (ligne en base,
+      // sinon code). Règle partagée avec les routes d'API (lib/auth.ts).
+      resolvePermission(role, permission, roleMap, customPermissions),
     [customPermissions, roleMap, role]
   );
 

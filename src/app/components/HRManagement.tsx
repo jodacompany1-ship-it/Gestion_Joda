@@ -35,6 +35,8 @@ import { useLocale } from "next-intl";
 import { useAuth } from "../context/AuthContext";
 import { useNotificationContext } from "../context/NotificationContext";
 import ProtectedRoute from "./ProtectedRoute";
+import { usePermissions } from "../hooks/usePermissions";
+import type { Permission } from "../types/permissions";
 import Modal from "./Modal";
 import ConfirmDialog from "./ConfirmDialog";
 import { Button } from "@/components/ui/button";
@@ -119,6 +121,15 @@ import type {
 const TABS = ["employees", "leaves", "payroll", "reports", "evaluations", "config"] as const;
 type TabId = (typeof TABS)[number];
 
+// Onglets réservés à une permission en plus de `hr.view` (accès au module).
+// La paie expose les salaires et les bulletins : elle n'est pas visible avec
+// le seul accès RH.
+const TAB_PERMISSIONS: Partial<Record<TabId, Permission>> = {
+    payroll: "hr.payroll",
+    evaluations: "hr.evaluations",
+    config: "hr.config",
+};
+
 const LEAVE_TYPES: LeaveType[] = ["annuel", "maladie", "maternite", "paternite", "sans_solde", "autre"];
 const EMPLOYEE_STATUSES: EmployeeStatus[] = ["actif", "suspendu", "inactif"];
 
@@ -141,7 +152,7 @@ function monthLabel(m: number): string {
 
 export default function HRManagement() {
     return (
-        <ProtectedRoute requiredRole="supervisor">
+        <ProtectedRoute requiredRole="user" requiredPermission="hr.view">
             <HRManagementInner />
         </ProtectedRoute>
     );
@@ -152,11 +163,18 @@ function HRManagementInner() {
     const { user } = useAuth();
     const { showNotification } = useNotificationContext();
     const router = useRouter();
-    const [tab, setTab] = useState<TabId>("employees");
+    const { hasPermission } = usePermissions();
+    const [selectedTab, setTab] = useState<TabId>("employees");
+    const canSeeTab = (id: TabId) => {
+        const perm = TAB_PERMISSIONS[id];
+        return !perm || hasPermission(perm);
+    };
+    // Un onglet dont la permission vient d'être retirée retombe sur « employés ».
+    const tab: TabId = canSeeTab(selectedTab) ? selectedTab : "employees";
 
     const employeesQ = useEmployees();
     const leavesQ = useLeaveRequests();
-    const payslipsQ = usePayslips();
+    const payslipsQ = usePayslips({ enabled: hasPermission("hr.payroll") });
     const reportsQ = useDailyReports();
 
     const employees = employeesQ.data ?? [];
@@ -187,11 +205,13 @@ function HRManagementInner() {
                     label={t("stats.pendingLeaves")}
                     value={(leavesQ.data ?? []).filter((l) => l.statut === "en_attente").length}
                 />
-                <StatCard
-                    icon={<Receipt className="w-5 h-5" />}
-                    label={t("stats.payslips")}
-                    value={(payslipsQ.data ?? []).length}
-                />
+                {canSeeTab("payroll") && (
+                    <StatCard
+                        icon={<Receipt className="w-5 h-5" />}
+                        label={t("stats.payslips")}
+                        value={(payslipsQ.data ?? []).length}
+                    />
+                )}
                 <StatCard
                     icon={<ClipboardList className="w-5 h-5" />}
                     label={t("stats.reports")}
@@ -207,18 +227,24 @@ function HRManagementInner() {
                 <TabButton active={tab === "leaves"} onClick={() => setTab("leaves")} icon={<CalendarDays className="w-4 h-4" />}>
                     {t("tabs.leaves")}
                 </TabButton>
-                <TabButton active={tab === "payroll"} onClick={() => setTab("payroll")} icon={<Receipt className="w-4 h-4" />}>
-                    {t("tabs.payroll")}
-                </TabButton>
+                {canSeeTab("payroll") && (
+                    <TabButton active={tab === "payroll"} onClick={() => setTab("payroll")} icon={<Receipt className="w-4 h-4" />}>
+                        {t("tabs.payroll")}
+                    </TabButton>
+                )}
                 <TabButton active={tab === "reports"} onClick={() => setTab("reports")} icon={<ClipboardList className="w-4 h-4" />}>
                     {t("tabs.reports")}
                 </TabButton>
-                <TabButton active={tab === "evaluations"} onClick={() => setTab("evaluations")} icon={<Star className="w-4 h-4" />}>
-                    {t("tabs.evaluations")}
-                </TabButton>
-                <TabButton active={tab === "config"} onClick={() => setTab("config")} icon={<Settings2 className="w-4 h-4" />}>
-                    {t("tabs.config")}
-                </TabButton>
+                {canSeeTab("evaluations") && (
+                    <TabButton active={tab === "evaluations"} onClick={() => setTab("evaluations")} icon={<Star className="w-4 h-4" />}>
+                        {t("tabs.evaluations")}
+                    </TabButton>
+                )}
+                {canSeeTab("config") && (
+                    <TabButton active={tab === "config"} onClick={() => setTab("config")} icon={<Settings2 className="w-4 h-4" />}>
+                        {t("tabs.config")}
+                    </TabButton>
+                )}
             </div>
 
             {/* Panels */}
@@ -741,6 +767,11 @@ function EmployeesPanel({
 }) {
     const t = useTranslations("hrManagement");
     const locale = useLocale();
+    const { hasPermission } = usePermissions();
+    const canManage = hasPermission("hr.employees");
+    // Salaire de base : affiché et modifiable seulement avec hr.payroll.
+    // (Masquage d'interface : la colonne reste lisible en base avec hr.view.)
+    const canPayroll = hasPermission("hr.payroll");
     const create = useCreateEmployee();
     const update = useUpdateEmployee();
     const del = useDeleteEmployee();
@@ -879,7 +910,10 @@ function EmployeesPanel({
                 poste: form.poste.trim(),
                 departement: form.departement.trim() || null,
                 date_embauche: form.date_embauche,
-                salaire_base: parseInt(form.salaire_base || "0", 10) || 0,
+                // Sans hr.payroll le champ n'est pas affiché : une création part
+                // de 0 (défaut de la base) jusqu'à saisie par la paie, et une
+                // modification n'envoie pas le salaire (cf. plus bas).
+                salaire_base: canPayroll ? parseInt(form.salaire_base || "0", 10) || 0 : 0,
                 statut: form.statut,
                 notes: form.notes.trim() || null,
                 date_naissance: form.date_naissance || null,
@@ -914,7 +948,10 @@ function EmployeesPanel({
                 quota_appels: form.quota_appels,
             };
             if (editing) {
-                await update.mutateAsync({ id: editing.id, data: payload });
+                const updateData: Partial<typeof payload> = { ...payload };
+                // Sans hr.payroll : le salaire existant est conservé tel quel.
+                if (!canPayroll) delete updateData.salaire_base;
+                await update.mutateAsync({ id: editing.id, data: updateData });
                 onSuccess(t("messages.employeeUpdated"));
             } else {
                 const created = await create.mutateAsync(payload);
@@ -980,9 +1017,9 @@ function EmployeesPanel({
 
     const handlePrintReport = (action: PrintAction = "print") => {
         const count = (s: EmployeeStatus) => employees.filter((e) => e.statut === s).length;
-        const payroll = employees
-            .filter((e) => e.statut === "actif")
-            .reduce((sum, e) => sum + (e.salaire_base || 0), 0);
+        const payroll = canPayroll
+            ? employees.filter((e) => e.statut === "actif").reduce((sum, e) => sum + (e.salaire_base || 0), 0)
+            : 0;
         const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: "long" });
         const fmtDate = (d?: string | null) => {
             if (!d) return "—";
@@ -1002,7 +1039,7 @@ function EmployeesPanel({
                 { label: t("status.actif"), value: String(count("actif")) },
                 { label: t("status.suspendu"), value: String(count("suspendu")) },
                 { label: t("status.inactif"), value: String(count("inactif")) },
-                { label: t("employees.report.summary.payroll"), value: fmtMoney(payroll) },
+                ...(canPayroll ? [{ label: t("employees.report.summary.payroll"), value: fmtMoney(payroll) }] : []),
             ],
             tableTitle: t("employees.report.tableTitle"),
             columns: [
@@ -1011,7 +1048,7 @@ function EmployeesPanel({
                 { key: "position", label: t("employees.col.position") },
                 { key: "department", label: t("employees.col.department") },
                 { key: "hiredAt", label: t("employees.col.hiredAt") },
-                { key: "salary", label: t("employees.col.salary"), align: "right" },
+                ...(canPayroll ? [{ key: "salary", label: t("employees.col.salary"), align: "right" as const }] : []),
                 { key: "status", label: t("employees.col.status") },
             ],
             rows: employees.map((e) => ({
@@ -1021,7 +1058,7 @@ function EmployeesPanel({
                     e.poste,
                     e.departement ?? "—",
                     fmtDate(e.date_embauche),
-                    fmtMoney(e.salaire_base),
+                    ...(canPayroll ? [fmtMoney(e.salaire_base)] : []),
                     t(`status.${e.statut}`),
                 ],
             })),
@@ -1075,10 +1112,12 @@ function EmployeesPanel({
                             ? t("employees.showActive")
                             : t("employees.showArchived")}
                     </Button>
-                    <Button onClick={openCreate} disabled={showArchived}>
-                        <Plus className="w-4 h-4 mr-2" />
-                        {t("employees.add")}
-                    </Button>
+                    {canManage && (
+                        <Button onClick={openCreate} disabled={showArchived}>
+                            <Plus className="w-4 h-4 mr-2" />
+                            {t("employees.add")}
+                        </Button>
+                    )}
                 </div>
             </CardHeader>
             <CardContent>
@@ -1090,7 +1129,7 @@ function EmployeesPanel({
                             <TableHead>{t("employees.col.position")}</TableHead>
                             <TableHead>{t("employees.col.department")}</TableHead>
                             <TableHead>{t("employees.col.hiredAt")}</TableHead>
-                            <TableHead>{t("employees.col.salary")}</TableHead>
+                            {canPayroll && <TableHead>{t("employees.col.salary")}</TableHead>}
                             <TableHead>{t("employees.col.pin")}</TableHead>
                             <TableHead>{t("employees.col.status")}</TableHead>
                             <TableHead className="text-right">{t("employees.col.actions")}</TableHead>
@@ -1098,10 +1137,10 @@ function EmployeesPanel({
                     </TableHeader>
                     <TableBody>
                         {listLoading ? (
-                            <LoadingRow cols={9} />
+                            <LoadingRow cols={canPayroll ? 9 : 8} />
                         ) : list.length === 0 ? (
                             <EmptyRow
-                                cols={9}
+                                cols={canPayroll ? 9 : 8}
                                 label={showArchived ? t("employees.emptyArchived") : t("employees.empty")}
                             />
                         ) : (
@@ -1114,7 +1153,7 @@ function EmployeesPanel({
                                     <TableCell>{e.poste}</TableCell>
                                     <TableCell>{e.departement ?? "—"}</TableCell>
                                     <TableCell>{e.date_embauche}</TableCell>
-                                    <TableCell>{fmtMoney(e.salaire_base)}</TableCell>
+                                    {canPayroll && <TableCell>{fmtMoney(e.salaire_base)}</TableCell>}
                                     <TableCell>
                                         <div
                                             className="flex items-center gap-1"
@@ -1146,7 +1185,15 @@ function EmployeesPanel({
                                         <div className="flex justify-end">
                                             <DropdownMenu
                                                 actions={
-                                                    showArchived
+                                                    !canManage
+                                                        ? [
+                                                              {
+                                                                  label: t("employees.viewDetail"),
+                                                                  icon: <User className="w-4 h-4" />,
+                                                                  onClick: () => onView(e),
+                                                              },
+                                                          ]
+                                                        : showArchived
                                                         ? [
                                                               {
                                                                   label: t("employees.viewDetail"),
@@ -1289,6 +1336,7 @@ function EmployeeWizard({
     editing: boolean;
 }) {
     const t = useTranslations("hrManagement");
+    const canPayroll = usePermissions().hasPermission("hr.payroll");
 
     const supervisorOptions = useMemo(
         () => employees.filter((e) => e.id !== editingId),
@@ -1303,7 +1351,7 @@ function EmployeeWizard({
         }
         if (i === 4) {
             if (!form.date_embauche) return t("employees.col.hiredAt");
-            if (!form.salaire_base) return t("employees.col.salary");
+            if (canPayroll && !form.salaire_base) return t("employees.col.salary");
             if (form.type_contrat === "cdd" && !form.date_fin_contrat) {
                 return t("employees.form.endDate");
             }
@@ -1723,6 +1771,7 @@ function StepContract({
     supervisorOptions: Employee[];
 }) {
     const t = useTranslations("hrManagement");
+    const canPayroll = usePermissions().hasPermission("hr.payroll");
     const isCdd = form.type_contrat === "cdd";
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1810,14 +1859,16 @@ function StepContract({
                     </SelectContent>
                 </Select>
             </Field>
-            <Field label={t("employees.col.salary") + " (FCFA)"} required>
-                <Input
-                    type="number"
-                    min="0"
-                    value={form.salaire_base}
-                    onChange={(e) => setForm((f) => ({ ...f, salaire_base: e.target.value }))}
-                />
-            </Field>
+            {canPayroll && (
+                <Field label={t("employees.col.salary") + " (FCFA)"} required>
+                    <Input
+                        type="number"
+                        min="0"
+                        value={form.salaire_base}
+                        onChange={(e) => setForm((f) => ({ ...f, salaire_base: e.target.value }))}
+                    />
+                </Field>
+            )}
             <Field label={t("employees.form.cnps")}>
                 <Input
                     value={form.numero_cnps}
@@ -1927,6 +1978,8 @@ function LeavesPanel({
     onSuccess: (msg: string) => void;
 }) {
     const t = useTranslations("hrManagement");
+    const { hasPermission } = usePermissions();
+    const canManage = hasPermission("hr.leaves");
     const create = useCreateLeaveRequest();
     const review = useReviewLeaveRequest();
     const del = useDeleteLeaveRequest();
@@ -2006,10 +2059,12 @@ function LeavesPanel({
                     </CardTitle>
                     <CardDescription>{t("leaves.description")}</CardDescription>
                 </div>
-                <Button onClick={openCreate} disabled={employees.length === 0}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    {t("leaves.add")}
-                </Button>
+                {canManage && (
+                    <Button onClick={openCreate} disabled={employees.length === 0}>
+                        <Plus className="w-4 h-4 mr-2" />
+                        {t("leaves.add")}
+                    </Button>
+                )}
             </CardHeader>
             <CardContent>
                 <Table>
@@ -2042,6 +2097,7 @@ function LeavesPanel({
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end">
+                                            {canManage && (
                                             <DropdownMenu
                                                 actions={[
                                                     ...(l.statut === "en_attente"
@@ -2066,6 +2122,7 @@ function LeavesPanel({
                                                     },
                                                 ]}
                                             />
+                                            )}
                                         </div>
                                     </TableCell>
                                 </TableRow>
@@ -2816,6 +2873,9 @@ function ReportsPanel({
 }) {
     const t = useTranslations("hrManagement");
     const tcs = useTranslations("publicReport.form.callStats");
+    // Saisir ou supprimer un rapport d'activité = gérer les dossiers employés.
+    const { hasPermission } = usePermissions();
+    const canManage = hasPermission("hr.employees");
     const create = useCreateDailyReport();
     const del = useDeleteDailyReport();
     const [compileOpen, setCompileOpen] = useState(false);
@@ -3011,10 +3071,12 @@ function ReportsPanel({
                             <ClipboardList className="w-4 h-4 mr-2" />
                             {t("reports.compile")}
                         </Button>
-                        <Button onClick={openCreate} disabled={employees.length === 0}>
-                            <Plus className="w-4 h-4 mr-2" />
-                            {t("reports.add")}
-                        </Button>
+                        {canManage && (
+                            <Button onClick={openCreate} disabled={employees.length === 0}>
+                                <Plus className="w-4 h-4 mr-2" />
+                                {t("reports.add")}
+                            </Button>
+                        )}
                     </div>
                 </div>
 
@@ -3176,12 +3238,16 @@ function ReportsPanel({
                                                         icon: <Eye className="w-4 h-4" />,
                                                         onClick: () => setViewing(r),
                                                     },
-                                                    {
-                                                        label: t("reports.confirmDeleteTitle"),
-                                                        icon: <Trash2 className="w-4 h-4" />,
-                                                        onClick: () => setConfirmDel(r),
-                                                        variant: "danger" as const,
-                                                    },
+                                                    ...(canManage
+                                                        ? [
+                                                              {
+                                                                  label: t("reports.confirmDeleteTitle"),
+                                                                  icon: <Trash2 className="w-4 h-4" />,
+                                                                  onClick: () => setConfirmDel(r),
+                                                                  variant: "danger" as const,
+                                                              },
+                                                          ]
+                                                        : []),
                                                 ]}
                                             />
                                         </div>

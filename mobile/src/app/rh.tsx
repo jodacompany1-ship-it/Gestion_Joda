@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { Check, Plus, Star, Trash2, UserPlus, X } from 'lucide-react-native';
 
 import { useAuth } from '@/lib/auth-context';
+import { usePermissions, type MobilePermission } from '@/lib/permissions';
 
 import {
   useAdminEmployees,
@@ -25,12 +26,13 @@ import { spacing, type Palette } from '@/theme/tokens';
 import { useColors } from '@/theme/theme';
 import { fmtFCFA, shortDate } from '@/lib/format';
 
-const TABS = [
+// `permission` : onglet réservé (en plus de hr.view), comme sur le web.
+const TABS: { id: string; label: string; permission?: MobilePermission }[] = [
   { id: 'employes', label: 'Employés' },
   { id: 'conges', label: 'Congés' },
-  { id: 'paie', label: 'Paie' },
+  { id: 'paie', label: 'Paie', permission: 'hr.payroll' },
   { id: 'rapports', label: 'Rapports' },
-  { id: 'evals', label: 'Évals' },
+  { id: 'evals', label: 'Évals', permission: 'hr.evaluations' },
 ];
 
 function scoreColor(s: number, colors: Palette): string {
@@ -72,17 +74,58 @@ function StarPick({ value, onChange, colors }: { value: number; onChange: (v: nu
   );
 }
 
-export default function AdminRH() {
+/**
+ * Écran RH partagé par l'app Admin et l'app Agent (route racine `/rh`,
+ * protégée par `hr.view` dans app/_layout.tsx). Ce garde couvre aussi
+ * l'ouverture par lien direct pendant le chargement des permissions.
+ */
+export default function RHScreen() {
+  const colors = useColors();
+  const T = useText();
+  const { can, loading } = usePermissions();
+
+  if (loading) {
+    return (
+      <ScreenBackground>
+        <ActivityIndicator style={{ marginTop: 80 }} />
+      </ScreenBackground>
+    );
+  }
+  if (!can('hr.view')) {
+    return (
+      <ScreenBackground>
+        <SafeAreaView style={{ flex: 1, paddingHorizontal: spacing.screenX }} edges={['top', 'left', 'right']}>
+          <ScreenHeader eyebrow="Ressources humaines" title="RH" sm onBack={() => router.back()} />
+          <Text style={[T.t2, { marginTop: 24, textAlign: 'center', color: colors.ink70 }]}>
+            Accès réservé : l'autorisation « Ouvrir les ressources humaines » est nécessaire. Demandez-la à un administrateur.
+          </Text>
+        </SafeAreaView>
+      </ScreenBackground>
+    );
+  }
+  return <RHContent />;
+}
+
+function RHContent() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const T = useText();
   const { user } = useAuth();
-  const [tab, setTab] = useState('employes');
+  const { can } = usePermissions();
+  // Actions régies par les permissions RH (mêmes clés que le web) au lieu du rôle.
+  const canManage = can('hr.employees');
+  const canLeaves = can('hr.leaves');
+  const canPayroll = can('hr.payroll');
+  const canEvaluate = can('hr.evaluations');
+  const tabs = useMemo(() => TABS.filter((t) => !t.permission || can(t.permission)), [can]);
+  const [selectedTab, setTab] = useState('employes');
+  // Un onglet dont la permission vient d'être retirée retombe sur « Employés ».
+  const tab = tabs.some((t) => t.id === selectedTab) ? selectedTab : 'employes';
   const toast = useToast();
 
   const { data: employees, isLoading: le } = useAdminEmployees();
   const { data: leaves } = useAdminLeaves();
-  const { data: payslips } = useAdminPayslips();
+  const { data: payslips } = useAdminPayslips({ enabled: canPayroll });
   const { data: reports } = useStaffReports();
   const { data: perf } = useAdminPerformance();
   const reviewLeave = useReviewLeave();
@@ -92,9 +135,6 @@ export default function AdminRH() {
   const genPayslips = useGeneratePayslips();
   const deletePayslip = useDeleteAdminPayslip(user ?? undefined);
   const createEval = useCreateEvaluation(user ?? undefined);
-
-  const canManage = user?.role === 'admin' || user?.role === 'super_admin';
-  const canPayroll = ['supervisor', 'admin', 'super_admin'].includes(user?.role ?? '');
 
   async function generatePayroll() {
     try {
@@ -168,7 +208,8 @@ export default function AdminRH() {
         departement: empForm.departement,
         telephone: empForm.telephone,
         email: empForm.email,
-        salaireBase: parseInt(empForm.salaireBase || '0', 10) || 0,
+        // Salaire envoyé seulement avec hr.payroll (sinon conservé tel quel).
+        salaireBase: canPayroll ? parseInt(empForm.salaireBase || '0', 10) || 0 : undefined,
         statut: empForm.statut,
       });
       setEmpModal(false);
@@ -223,7 +264,7 @@ export default function AdminRH() {
           <StatTile value={String(pendingReports.length)} label="Rapports" valueColor={colors.crimsonVivid} />
         </View>
 
-        <SegFilter options={TABS} value={tab} onChange={setTab} style={{ marginVertical: 12 }} />
+        <SegFilter options={tabs} value={tab} onChange={setTab} style={{ marginVertical: 12 }} />
 
         {le ? (
           <ActivityIndicator style={{ marginTop: 40 }} />
@@ -250,7 +291,7 @@ export default function AdminRH() {
                         ) : (
                           <Chip variant={EMP_STATUS[e.statut] ?? 'ghost'} label={e.statut ?? '—'} />
                         )}
-                        {e.salaire_base ?? e.salaire ? <Text style={T.t3}>{fmtFCFA(Number(e.salaire_base ?? e.salaire))} F</Text> : null}
+                        {canPayroll && (e.salaire_base ?? e.salaire) ? <Text style={T.t3}>{fmtFCFA(Number(e.salaire_base ?? e.salaire))} F</Text> : null}
                       </View>
                     </GlassCard>
                   </Pressable>
@@ -273,7 +314,7 @@ export default function AdminRH() {
                         <Chip variant={pending ? 'due' : l.status === 'approuve' ? 'done' : 'ghost'} label={pending ? 'En attente' : l.status === 'approuve' ? 'Approuvé' : 'Refusé'} />
                       </View>
                       {l.date_debut ? <Text style={T.t3}>{shortDate(l.date_debut)} → {shortDate(l.date_fin)}</Text> : null}
-                      {pending ? (
+                      {pending && canLeaves ? (
                         <View style={styles.btnRow}>
                           <Button label="Refuser" size="sm" variant="danger" icon={<X size={15} color="#fff" />} onPress={async () => { await reviewLeave.mutateAsync({ id: l.id, approve: false, reviewerId: user?.id }); toast('Congé refusé'); }} style={{ flex: 1 }} />
                           <Button label="Approuver" size="sm" variant="mint" icon={<Check size={15} color="#fff" strokeWidth={2.6} />} onPress={async () => { await reviewLeave.mutateAsync({ id: l.id, approve: true, reviewerId: user?.id }); toast('Congé approuvé'); }} style={{ flex: 1.3 }} />
@@ -287,7 +328,7 @@ export default function AdminRH() {
             {tab === 'paie' && canPayroll ? (
               <Button label="Générer la paie due" loading={genPayslips.isPending} icon={<Plus size={16} color="#fff" />} onPress={generatePayroll} />
             ) : null}
-            {tab === 'paie'
+            {tab === 'paie' && canPayroll
               ? (payslips ?? []).map((p: any) => (
                   <GlassCard key={p.id} style={styles.card}>
                     <Avatar name={p.employeeName} kind="agent" size={40} />
@@ -299,7 +340,7 @@ export default function AdminRH() {
                       <Text style={T.amount}>{fmtFCFA(Number(p.net_a_payer ?? 0))}</Text>
                       <Text style={T.t3}>net · FCFA</Text>
                     </View>
-                    {canManage ? (
+                    {canPayroll ? (
                       <Pressable onPress={() => confirmDeletePayslip(p)} hitSlop={8} style={styles.delPayslipBtn}>
                         <Trash2 size={16} color={colors.crimsonVivid} />
                       </Pressable>
@@ -320,7 +361,7 @@ export default function AdminRH() {
                       <Chip variant={isPendingReport(r.status) ? 'due' : r.status === 'signale' ? 'ghost' : 'done'} label={isPendingReport(r.status) ? 'À valider' : r.status === 'signale' ? 'Signalé' : 'Validé'} />
                     </View>
                     <Text style={T.t2} numberOfLines={3}>{r.activities || '—'}</Text>
-                    {isPendingReport(r.status) ? (
+                    {isPendingReport(r.status) && canManage ? (
                       <View style={styles.btnRow}>
                         <Button label="Signaler" size="sm" variant="danger" onPress={async () => { await reviewReport.mutateAsync({ id: r.id, ok: false }); toast('Rapport signalé'); }} style={{ flex: 1 }} />
                         <Button label="Valider" size="sm" variant="mint" onPress={async () => { await reviewReport.mutateAsync({ id: r.id, ok: true }); toast('Rapport validé'); }} style={{ flex: 1.3 }} />
@@ -330,7 +371,7 @@ export default function AdminRH() {
                 ))
               : null}
 
-            {tab === 'evals' && canManage ? (
+            {tab === 'evals' && canEvaluate ? (
               <Button label="Nouvelle évaluation" icon={<Star size={16} color="#fff" />} onPress={openCreateEval} />
             ) : null}
             {tab === 'evals'
@@ -397,7 +438,9 @@ export default function AdminRH() {
               </View>
               <RHField label="Téléphone" value={empForm.telephone} onChange={(v) => setEmpForm((f) => ({ ...f, telephone: v }))} colors={colors} T={T} keyboardType="phone-pad" />
               <RHField label="Email" value={empForm.email} onChange={(v) => setEmpForm((f) => ({ ...f, email: v }))} colors={colors} T={T} />
-              <RHField label="Salaire de base (FCFA)" value={empForm.salaireBase} onChange={(v) => setEmpForm((f) => ({ ...f, salaireBase: v.replace(/[^0-9]/g, '') }))} colors={colors} T={T} keyboardType="number-pad" />
+              {canPayroll ? (
+                <RHField label="Salaire de base (FCFA)" value={empForm.salaireBase} onChange={(v) => setEmpForm((f) => ({ ...f, salaireBase: v.replace(/[^0-9]/g, '') }))} colors={colors} T={T} keyboardType="number-pad" />
+              ) : null}
 
               <Text style={[T.t3, { marginBottom: 8, marginTop: 4 }]}>Statut</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
