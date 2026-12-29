@@ -97,7 +97,7 @@ export default function RHScreen() {
         <SafeAreaView style={{ flex: 1, paddingHorizontal: spacing.screenX }} edges={['top', 'left', 'right']}>
           <ScreenHeader eyebrow="Ressources humaines" title="RH" sm onBack={() => router.back()} />
           <Text style={[T.t2, { marginTop: 24, textAlign: 'center', color: colors.ink70 }]}>
-            Accès réservé : la permission « Accéder aux ressources humaines » est requise.
+            Accès réservé : l'autorisation « Ouvrir les ressources humaines » est nécessaire. Demandez-la à un administrateur.
           </Text>
         </SafeAreaView>
       </ScreenBackground>

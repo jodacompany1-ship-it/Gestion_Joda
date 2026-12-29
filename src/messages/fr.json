@@ -1894,11 +1894,11 @@
       "create": "Créer"
     },
     "roleEditor": {
-      "title": "Permissions par rôle",
-      "description": "Modifie les permissions par défaut d'un rôle. S'applique à tous les comptes de ce rôle (sauf surcharge individuelle).",
-      "configured": "Ce rôle est personnalisé : ses permissions sont définies ici (et non plus les valeurs par défaut du code).",
-      "usingDefaults": "Ce rôle utilise les permissions par défaut. Toute modification ici devient sa nouvelle configuration.",
-      "superAdminNote": "Le Super Admin conserve toujours tous les accès et n'est pas modifiable."
+      "title": "Autorisations par rôle",
+      "description": "Choisissez ce que chaque rôle peut faire. Le changement s'applique à tous les comptes de ce rôle, sauf exception réglée sur un compte.",
+      "configured": "Ce rôle a été personnalisé : les cases ci-dessous s'appliquent à tous ses comptes.",
+      "usingDefaults": "Ce rôle utilise les réglages standard. Toute modification ici s'appliquera à tous ses comptes.",
+      "superAdminNote": "Le super administrateur a toujours accès à tout ; il n'est pas modifiable."
     },
     "table": {
       "name": "Nom",
@@ -1927,9 +1927,9 @@
     },
     "permissions": {
       "roleLine": "Rôle : {role} - @{username}",
-      "custom": "Personnalisé",
-      "default": "Par défaut",
-      "groupCount": "{granted}/{total} accordées",
+      "custom": "Exception pour ce compte",
+      "default": "Inclus dans son rôle",
+      "groupCount": "{granted} sur {total} autorisées",
       "grantAll": "Tout accorder",
       "revokeAll": "Tout retirer"
     },
@@ -3035,7 +3035,7 @@
     "errorDefault": "La modification a échoué. Réessayez ou demandez un nouveau lien."
   },
   "permissionGate": {
-    "readOnly": "Accès en lecture seule : vous n'avez pas la permission « {permission} ».",
+    "readOnly": "Lecture seule : l'autorisation « {permission} » ne vous a pas été accordée.",
     "notAllowed": "Action non autorisée pour votre compte"
   }
 }

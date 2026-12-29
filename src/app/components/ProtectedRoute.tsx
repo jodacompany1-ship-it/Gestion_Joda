@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
-import { Permission } from '../types/permissions';
+import { Permission, PERMISSION_LABELS } from '../types/permissions';
 import { readStorage, removeStorage } from '../lib/safeStorage';
 
 type UserRole = 'student' | 'user' | 'agent' | 'admin' | 'supervisor' | 'super_admin';
@@ -15,6 +15,16 @@ interface User {
     name: string;
     mustChangePassword?: boolean;
 }
+
+// Noms de rôle lisibles pour le message « Accès refusé ».
+const ROLE_LABELS: Record<UserRole, string> = {
+    student: 'Étudiant',
+    user: 'Utilisateur',
+    agent: 'Agent',
+    supervisor: 'Superviseur',
+    admin: 'Administrateur',
+    super_admin: 'Super administrateur',
+};
 
 interface ProtectedRouteProps {
     children: ReactNode;
@@ -110,7 +120,7 @@ export default function ProtectedRoute({
         );
 
     if (!checkPermission()) {
-        return accessDenied(<p className="text-sm text-red-500 mt-2">Niveau requis: {requiredRole}</p>);
+        return accessDenied(<p className="text-sm text-red-500 mt-2">Réservé au rôle « {ROLE_LABELS[requiredRole]} » ou supérieur.</p>);
     }
 
     // Vérification de la permission granulaire (le cas échéant).
@@ -125,7 +135,7 @@ export default function ProtectedRoute({
         }
         if (!hasGranularPermission(requiredPermission)) {
             return accessDenied(
-                <p className="text-sm text-red-500 mt-2">Permission requise: {requiredPermission}</p>
+                <p className="text-sm text-red-500 mt-2">Autorisation nécessaire : « {PERMISSION_LABELS[requiredPermission]} ». Demandez-la à un administrateur.</p>
             );
         }
     }

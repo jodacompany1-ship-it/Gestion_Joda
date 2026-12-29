@@ -1894,11 +1894,11 @@
       "create": "Create"
     },
     "roleEditor": {
-      "title": "Permissions by role",
-      "description": "Edit a role's default permissions. Applies to every account with that role (unless individually overridden).",
-      "configured": "This role is customized: its permissions are defined here (no longer the code defaults).",
-      "usingDefaults": "This role uses the default permissions. Any change here becomes its new configuration.",
-      "superAdminNote": "Super Admin always keeps full access and cannot be edited."
+      "title": "Access by role",
+      "description": "Choose what each role can do. Changes apply to every account with this role, except where an account has its own setting.",
+      "configured": "This role has been customized: the boxes below apply to all its accounts.",
+      "usingDefaults": "This role uses the standard settings. Any change here will apply to all its accounts.",
+      "superAdminNote": "The super administrator always has full access and cannot be changed."
     },
     "table": {
       "name": "Name",
@@ -1927,9 +1927,9 @@
     },
     "permissions": {
       "roleLine": "Role: {role} - @{username}",
-      "custom": "Custom",
-      "default": "Default",
-      "groupCount": "{granted}/{total} granted",
+      "custom": "Set for this account",
+      "default": "Included in role",
+      "groupCount": "{granted} of {total} allowed",
       "grantAll": "Grant all",
       "revokeAll": "Revoke all"
     },
@@ -3035,7 +3035,7 @@
     "errorDefault": "The update failed. Try again or request a new link."
   },
   "permissionGate": {
-    "readOnly": "Read-only access: you don't have the \"{permission}\" permission.",
+    "readOnly": "Read-only: you haven't been given the \"{permission}\" access.",
     "notAllowed": "Action not allowed for your account"
   }
 }
